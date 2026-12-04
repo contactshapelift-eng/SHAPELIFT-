@@ -1,0 +1,332 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Protected administrator identity record verified by Firestore rules.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user wellness preferences, onboarding state, and gentle mode settings.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "adultConfirmed": { "type": "boolean" },
+        "healthNoticeAccepted": { "type": "boolean" },
+        "onboardingCompleted": { "type": "boolean" },
+        "programId": { "type": "string", "enum": ["objectif-forme-30", "minceur-maison-90"] },
+        "goal": { "type": "string", "enum": ["energy", "habits", "gentle_balance", "joy_of_movement", "organize"] },
+        "preferredMoment": { "type": "string", "enum": ["matin", "midi", "soir"] },
+        "pace": { "type": "string", "enum": ["doux", "regulier", "dynamique"] },
+        "activityLevel": { "type": "string", "enum": ["debutante", "moderee", "active"] },
+        "diet": { "type": "string", "enum": ["tout", "vegetarien"] },
+        "allergies": { "type": "array", "description": "Up to 12 dietary exclusions" },
+        "reminderTime": { "type": "string", "maxLength": 5, "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9]$" },
+        "reminderChannel": { "type": "string", "enum": ["device", "email", "none"] },
+        "dataConsentAccepted": { "type": "boolean" },
+        "remindersConsentAccepted": { "type": "boolean" },
+        "gentleMode": { "type": "boolean" },
+        "gentleModeReason": { "type": "string", "enum": ["none", "postpartum", "eating_disorder_history", "preference"] },
+        "theme": { "type": "string", "enum": ["light", "dark", "auto"] },
+        "soundAmbientEnabled": { "type": "boolean" },
+        "soundAmbientType": { "type": "string", "enum": ["rain", "wind", "birds"] },
+        "restDaysUsedWeeks": { "type": "array", "description": "ISO week keys where a gentle rest day was claimed" },
+        "weeklyHabitsDone": { "type": "array", "description": "Checked weekly habit keys for 3-month program" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "adultConfirmed", "healthNoticeAccepted", "onboardingCompleted", "gentleMode", "createdAt", "updatedAt"]
+    },
+    "Entitlement": {
+      "title": "Entitlement",
+      "description": "Program access grant tied to a verified user and program.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "program": { "type": "string", "enum": ["objectif-forme-30", "minceur-maison-90"] },
+        "active": { "type": "boolean" },
+        "source": { "type": "string", "enum": ["access_code", "admin_grant", "email_grant"] },
+        "code": { "type": "string", "maxLength": 64 },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "program", "active", "source", "grantedAt"]
+    },
+    "AccessCode": {
+      "title": "AccessCode",
+      "description": "Single-use post-purchase activation code managed by admin and atomically redeemed by user.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 6, "maxLength": 40, "pattern": "^[A-Z0-9\\-]+$" },
+        "program": { "type": "string", "enum": ["objectif-forme-30", "minceur-maison-90"] },
+        "used": { "type": "boolean" },
+        "usedBy": { "type": "string", "maxLength": 128 },
+        "usedAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "program", "used", "createdAt"]
+    },
+    "EmailGrant": {
+      "title": "EmailGrant",
+      "description": "Pre-authorized program access assigned by admin to a customer email.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "program": { "type": "string", "enum": ["objectif-forme-30", "minceur-maison-90"] },
+        "active": { "type": "boolean" },
+        "claimed": { "type": "boolean" },
+        "claimedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "program", "active", "claimed", "createdAt"]
+    },
+    "DailyCheckin": {
+      "title": "DailyCheckin",
+      "description": "Owner-only daily habit and energy check-in feeding the 4 garden pillars.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateKey": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "mealsDone": { "type": "boolean" },
+        "movementDone": { "type": "boolean" },
+        "waterDone": { "type": "boolean" },
+        "sleepDone": { "type": "boolean" },
+        "energyLevel": { "type": "number" },
+        "mood": { "type": "string", "maxLength": 40 },
+        "restingDay": { "type": "boolean" },
+        "dayStarted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "dateKey", "mealsDone", "movementDone", "waterDone", "sleepDone", "energyLevel", "mood", "restingDay", "createdAt", "updatedAt"]
+    },
+    "WorkoutLog": {
+      "title": "WorkoutLog",
+      "description": "Owner-only completed guided movement session record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "dateKey": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "circuitId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "circuitTitle": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "durationMin": { "type": "number" },
+        "effortRating": { "type": "number" },
+        "gentleVariant": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "dateKey", "circuitId", "circuitTitle", "durationMin", "effortRating", "gentleVariant", "createdAt"]
+    },
+    "RecipeFavorite": {
+      "title": "RecipeFavorite",
+      "description": "User favorite recipe marker.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recipeId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "recipeId", "createdAt"]
+    },
+    "MealPlanWeek": {
+      "title": "MealPlanWeek",
+      "description": "Weekly meal slots for 7 days keyed by ISO week.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "weekKey": { "type": "string", "minLength": 8, "maxLength": 8, "pattern": "^[0-9]{4}-W[0-9]{2}$" },
+        "slots": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "weekKey", "slots", "createdAt", "updatedAt"]
+    },
+    "ShoppingListWeek": {
+      "title": "ShoppingListWeek",
+      "description": "Weekly shopping list state with checked items and custom entries.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "weekKey": { "type": "string", "minLength": 8, "maxLength": 8, "pattern": "^[0-9]{4}-W[0-9]{2}$" },
+        "checkedKeys": { "type": "array" },
+        "customItems": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "weekKey", "checkedKeys", "customItems", "createdAt", "updatedAt"]
+    },
+    "WeeklyReview": {
+      "title": "WeeklyReview",
+      "description": "Owner-only guided weekly wellness reflection.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "weekKey": { "type": "string", "minLength": 8, "maxLength": 8, "pattern": "^[0-9]{4}-W[0-9]{2}$" },
+        "energyScore": { "type": "number" },
+        "sleepScore": { "type": "number" },
+        "movementFeel": { "type": "string", "maxLength": 60 },
+        "winText": { "type": "string", "maxLength": 400 },
+        "nextIntention": { "type": "string", "maxLength": 400 },
+        "optionalWeightKg": { "type": "number" },
+        "optionalWaistCm": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "weekKey", "energyScore", "sleepScore", "movementFeel", "winText", "nextIntention", "createdAt", "updatedAt"]
+    },
+    "JournalEntry": {
+      "title": "JournalEntry",
+      "description": "Strictly private owner-only personal journal entries.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "dateKey": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "mood": { "type": "string", "maxLength": 40 },
+        "gratitude": { "type": "string", "maxLength": 500 },
+        "thoughtOfDay": { "type": "string", "maxLength": 500 },
+        "note": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "dateKey", "mood", "gratitude", "thoughtOfDay", "note", "createdAt", "updatedAt"]
+    },
+    "CoachUsage": {
+      "title": "CoachUsage",
+      "description": "Owner-only daily Coach Shapelift message quota record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "dateKey": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "count": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "dateKey", "count", "updatedAt"]
+    },
+    "AppRecipe": {
+      "title": "AppRecipe",
+      "description": "Admin-managed recipe stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 40 },
+        "durationMin": { "type": "number" },
+        "servings": { "type": "number" },
+        "vegetarian": { "type": "boolean" },
+        "express": { "type": "boolean" },
+        "noCook": { "type": "boolean" },
+        "accentColor": { "type": "string", "maxLength": 20 },
+        "description": { "type": "string", "maxLength": 500 },
+        "ingredients": { "type": "array" },
+        "steps": { "type": "array" },
+        "kcalEstimate": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "category", "durationMin", "servings", "vegetarian", "express", "noCook", "description", "ingredients", "steps", "updatedAt"]
+    },
+    "AnalyticsMetric": {
+      "title": "AnalyticsMetric",
+      "description": "Anonymous non-PII non-health aggregate event for admin statistics.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "kind": { "type": "string", "enum": ["habit_completed", "workout_completed", "recipe_view", "week_active"] },
+        "programId": { "type": "string", "enum": ["objectif-forme-30", "minceur-maison-90"] },
+        "recipeId": { "type": "string", "maxLength": 80 },
+        "weekNumber": { "type": "number" },
+        "dateKey": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "cohortKey": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "kind", "programId", "dateKey", "createdAt"]
+    },
+    "ProgramBundle": {
+      "title": "ProgramBundle",
+      "description": "Cached program curriculum and daily inspirations readable only with active entitlement.",
+      "type": "object",
+      "properties": {
+        "programId": { "type": "string", "enum": ["objectif-forme-30", "minceur-maison-90"] },
+        "title": { "type": "string", "maxLength": 120 },
+        "subtitle": { "type": "string", "maxLength": 200 },
+        "version": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["programId", "title", "version", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Protected admin registry."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile and private preferences."
+    },
+    "/users/{uid}/daily_checkins/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyCheckin" },
+      "description": "Strictly owner-only daily check-ins."
+    },
+    "/users/{uid}/workout_logs/{logId}": {
+      "schema": { "$ref": "#/entities/WorkoutLog" },
+      "description": "Strictly owner-only guided workout logs."
+    },
+    "/users/{uid}/favorites/{recipeId}": {
+      "schema": { "$ref": "#/entities/RecipeFavorite" },
+      "description": "Owner-only saved favorite recipes."
+    },
+    "/users/{uid}/meal_plans/{weekKey}": {
+      "schema": { "$ref": "#/entities/MealPlanWeek" },
+      "description": "Owner-only weekly meal plan slots."
+    },
+    "/users/{uid}/shopping_items/{weekKey}": {
+      "schema": { "$ref": "#/entities/ShoppingListWeek" },
+      "description": "Owner-only weekly shopping list."
+    },
+    "/users/{uid}/weekly_reviews/{weekKey}": {
+      "schema": { "$ref": "#/entities/WeeklyReview" },
+      "description": "Strictly owner-only weekly wellness reviews."
+    },
+    "/users/{uid}/journal_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/JournalEntry" },
+      "description": "Strictly owner-only personal journal entries."
+    },
+    "/users/{uid}/coach_usage/{dateKey}": {
+      "schema": { "$ref": "#/entities/CoachUsage" },
+      "description": "Owner-only daily Coach Shapelift message count."
+    },
+    "/entitlements/{entitlementId}": {
+      "schema": { "$ref": "#/entities/Entitlement" },
+      "description": "Program entitlements keyed as {uid}_{programId}."
+    },
+    "/access_codes/{code}": {
+      "schema": { "$ref": "#/entities/AccessCode" },
+      "description": "Single-use post-purchase activation codes."
+    },
+    "/email_grants/{grantId}": {
+      "schema": { "$ref": "#/entities/EmailGrant" },
+      "description": "Admin-assigned pre-authorized email entitlements."
+    },
+    "/program_bundles/{programId}": {
+      "schema": { "$ref": "#/entities/ProgramBundle" },
+      "description": "Full program bundle gated by active entitlement and cached client-side."
+    },
+    "/app_recipes/{recipeId}": {
+      "schema": { "$ref": "#/entities/AppRecipe" },
+      "description": "Admin-managed recipes readable by authenticated members."
+    },
+    "/analytics_metrics/{metricId}": {
+      "schema": { "$ref": "#/entities/AnalyticsMetric" },
+      "description": "Non-PII, non-health aggregated activity metrics readable only by admins."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "SHAPELIFT — Mon Jardin",
+  "description": "Application compagnon bienveillante de vos programmes Objectif Forme 30 Jours et Minceur Maison 3 mois. À ton rythme, pas à pas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

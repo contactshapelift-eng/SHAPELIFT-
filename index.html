@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>SHAPELIFT — Mon Jardin</title>
+    <meta name="description" content="Application compagnon bienveillante de vos programmes Objectif Forme 30 Jours et Minceur Maison 3 mois. À ton rythme, pas à pas." />
+    <meta property="og:title" content="SHAPELIFT — Mon Jardin" />
+    <meta property="og:description" content="Application compagnon bienveillante de vos programmes Objectif Forme 30 Jours et Minceur Maison 3 mois. À ton rythme, pas à pas." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#07452C" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Mon Jardin" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet" />
+    <style>
+      @media (prefers-color-scheme: dark) {
+        .sl-splash { background: #061810; color: #F4F7F2; }
+      }
+      @media (prefers-color-scheme: light) {
+        .sl-splash { background: #FBFCF6; color: #07452C; }
+      }
+      .sl-splash {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        font-family: system-ui, -apple-system, sans-serif;
+        text-align: center;
+        padding: 24px;
+      }
+      .sl-splash-badge {
+        width: 72px;
+        height: 72px;
+        border-radius: 22px;
+        background: #07452C;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 12px 30px rgba(7, 69, 44, 0.16);
+      }
+      .sl-splash-title {
+        font-weight: 600;
+        font-size: 18px;
+        letter-spacing: -0.01em;
+      }
+      .sl-splash-sub {
+        font-size: 13px;
+        opacity: 0.72;
+      }
+    </style>
+  </head>
+  <body class="bg-[#FBFCF6] text-[#07452C] antialiased selection:bg-[#E4F0E4] selection:text-[#07452C]">
+    <div id="root">
+      <div class="sl-splash" role="status" aria-label="Chargement de SHAPELIFT — Mon Jardin">
+        <div class="sl-splash-badge">
+          <img src="/icon.svg" alt="SHAPELIFT" width="44" height="44" />
+        </div>
+        <div class="sl-splash-title">SHAPELIFT — Mon Jardin</div>
+        <div class="sl-splash-sub">À ton rythme, pas à pas…</div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

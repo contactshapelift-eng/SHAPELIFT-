@@ -1,0 +1,613 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isValidDateKey(dateKey) {
+      return dateKey is string && dateKey.size() == 10 && dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+    function isValidWeekKey(weekKey) {
+      return weekKey is string && weekKey.size() == 8 && weekKey.matches('^[0-9]{4}-W[0-9]{2}$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'contact.shapelift@gmail.com';
+    }
+    function isAdmin() {
+      return isBootstrappedAdmin() || (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+    function hasActiveProgramEntitlement(programId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/entitlements/$(request.auth.uid + '_' + programId))
+        && get(/databases/$(database)/documents/entitlements/$(request.auth.uid + '_' + programId)).data.active == true;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'adultConfirmed', 'healthNoticeAccepted',
+          'onboardingCompleted', 'gentleMode', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'adultConfirmed', 'healthNoticeAccepted',
+          'onboardingCompleted', 'programId', 'goal', 'preferredMoment', 'pace', 'activityLevel',
+          'diet', 'allergies', 'reminderTime', 'reminderChannel', 'dataConsentAccepted', 'remindersConsentAccepted',
+          'gentleMode', 'gentleModeReason', 'theme', 'soundAmbientEnabled', 'soundAmbientType',
+          'restDaysUsedWeeks', 'weeklyHabitsDone', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.adultConfirmed is bool
+        && data.healthNoticeAccepted is bool
+        && data.onboardingCompleted is bool
+        && data.gentleMode is bool
+        && (!('programId' in data) || data.programId in ['objectif-forme-30', 'minceur-maison-90'])
+        && (!('goal' in data) || data.goal in ['energy', 'habits', 'gentle_balance', 'joy_of_movement', 'organize'])
+        && (!('preferredMoment' in data) || data.preferredMoment in ['matin', 'midi', 'soir'])
+        && (!('pace' in data) || data.pace in ['doux', 'regulier', 'dynamique'])
+        && (!('activityLevel' in data) || data.activityLevel in ['debutante', 'moderee', 'active'])
+        && (!('diet' in data) || data.diet in ['tout', 'vegetarien'])
+        && (!('allergies' in data) || (data.allergies is list && data.allergies.size() <= 12 && (data.allergies.size() == 0 || (data.allergies[0] is string && data.allergies[0].size() <= 40))))
+        && (!('reminderTime' in data) || (data.reminderTime is string && data.reminderTime.size() <= 5 && data.reminderTime.matches('^([01]?[0-9]|2[0-3]):[0-5][0-9]$')))
+        && (!('reminderChannel' in data) || data.reminderChannel in ['device', 'email', 'none'])
+        && (!('dataConsentAccepted' in data) || data.dataConsentAccepted is bool)
+        && (!('remindersConsentAccepted' in data) || data.remindersConsentAccepted is bool)
+        && (!('gentleModeReason' in data) || data.gentleModeReason in ['none', 'postpartum', 'eating_disorder_history', 'preference'])
+        && (!('theme' in data) || data.theme in ['light', 'dark', 'auto'])
+        && (!('soundAmbientEnabled' in data) || data.soundAmbientEnabled is bool)
+        && (!('soundAmbientType' in data) || data.soundAmbientType in ['rain', 'wind', 'birds'])
+        && (!('restDaysUsedWeeks' in data) || (data.restDaysUsedWeeks is list && data.restDaysUsedWeeks.size() <= 60 && (data.restDaysUsedWeeks.size() == 0 || (data.restDaysUsedWeeks[0] is string && data.restDaysUsedWeeks[0].size() <= 16))))
+        && (!('weeklyHabitsDone' in data) || (data.weeklyHabitsDone is list && data.weeklyHabitsDone.size() <= 60 && (data.weeklyHabitsDone.size() == 0 || (data.weeklyHabitsDone[0] is string && data.weeklyHabitsDone[0].size() <= 32))))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDailyCheckin(data, uid, dateKey) {
+      return data.keys().hasAll([
+          'uid', 'dateKey', 'mealsDone', 'movementDone', 'waterDone',
+          'sleepDone', 'energyLevel', 'mood', 'restingDay', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'dateKey', 'mealsDone', 'movementDone', 'waterDone',
+          'sleepDone', 'energyLevel', 'mood', 'restingDay', 'dayStarted', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == uid
+        && data.dateKey == dateKey
+        && data.mealsDone is bool
+        && data.movementDone is bool
+        && data.waterDone is bool
+        && data.sleepDone is bool
+        && data.energyLevel is number && data.energyLevel >= 1 && data.energyLevel <= 5
+        && data.mood is string && data.mood.size() >= 1 && data.mood.size() <= 40
+        && data.restingDay is bool
+        && (!('dayStarted' in data) || data.dayStarted is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkoutLog(data, uid, logId) {
+      return data.keys().hasAll([
+          'id', 'uid', 'dateKey', 'circuitId', 'circuitTitle',
+          'durationMin', 'effortRating', 'gentleVariant', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'uid', 'dateKey', 'circuitId', 'circuitTitle',
+          'durationMin', 'effortRating', 'gentleVariant', 'createdAt'
+        ])
+        && data.id == logId
+        && data.uid == uid
+        && isValidDateKey(data.dateKey)
+        && data.circuitId is string && data.circuitId.size() >= 1 && data.circuitId.size() <= 80
+        && data.circuitTitle is string && data.circuitTitle.size() >= 1 && data.circuitTitle.size() <= 140
+        && data.durationMin is number && data.durationMin >= 1 && data.durationMin <= 180
+        && data.effortRating is number && data.effortRating >= 1 && data.effortRating <= 10
+        && data.gentleVariant is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRecipeFavorite(data, uid, recipeId) {
+      return data.keys().hasAll(['uid', 'recipeId', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'recipeId', 'createdAt'])
+        && data.uid == uid
+        && data.recipeId == recipeId
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMealPlanWeek(data, uid, weekKey) {
+      return data.keys().hasAll(['uid', 'weekKey', 'slots', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'weekKey', 'slots', 'createdAt', 'updatedAt'])
+        && data.uid == uid
+        && data.weekKey == weekKey
+        && data.slots is map && data.slots.size() <= 21
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShoppingListWeek(data, uid, weekKey) {
+      return data.keys().hasAll(['uid', 'weekKey', 'checkedKeys', 'customItems', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'weekKey', 'checkedKeys', 'customItems', 'createdAt', 'updatedAt'])
+        && data.uid == uid
+        && data.weekKey == weekKey
+        && data.checkedKeys is list && data.checkedKeys.size() <= 120
+        && (data.checkedKeys.size() == 0 || (data.checkedKeys[0] is string && data.checkedKeys[0].size() <= 100))
+        && data.customItems is list && data.customItems.size() <= 40
+        && (data.customItems.size() == 0 || (data.customItems[0] is string && data.customItems[0].size() <= 120))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWeeklyReview(data, uid, weekKey) {
+      return data.keys().hasAll([
+          'uid', 'weekKey', 'energyScore', 'sleepScore', 'movementFeel',
+          'winText', 'nextIntention', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'weekKey', 'energyScore', 'sleepScore', 'movementFeel',
+          'winText', 'nextIntention', 'optionalWeightKg', 'optionalWaistCm',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid == uid
+        && data.weekKey == weekKey
+        && data.energyScore is number && data.energyScore >= 1 && data.energyScore <= 5
+        && data.sleepScore is number && data.sleepScore >= 1 && data.sleepScore <= 5
+        && data.movementFeel is string && data.movementFeel.size() >= 1 && data.movementFeel.size() <= 60
+        && data.winText is string && data.winText.size() <= 400
+        && data.nextIntention is string && data.nextIntention.size() <= 400
+        && (!('optionalWeightKg' in data) || data.optionalWeightKg == null || (data.optionalWeightKg is number && data.optionalWeightKg >= 25 && data.optionalWeightKg <= 350))
+        && (!('optionalWaistCm' in data) || data.optionalWaistCm == null || (data.optionalWaistCm is number && data.optionalWaistCm >= 35 && data.optionalWaistCm <= 260))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJournalEntry(data, uid, entryId) {
+      return data.keys().hasAll([
+          'id', 'uid', 'dateKey', 'mood', 'gratitude', 'thoughtOfDay', 'note', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'uid', 'dateKey', 'mood', 'gratitude', 'thoughtOfDay', 'note', 'createdAt', 'updatedAt'
+        ])
+        && data.id == entryId
+        && data.uid == uid
+        && isValidDateKey(data.dateKey)
+        && data.mood is string && data.mood.size() >= 1 && data.mood.size() <= 40
+        && data.gratitude is string && data.gratitude.size() <= 500
+        && data.thoughtOfDay is string && data.thoughtOfDay.size() <= 500
+        && data.note is string && data.note.size() <= 2000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCoachUsage(data, uid, dateKey) {
+      return data.keys().hasAll(['uid', 'dateKey', 'count', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'dateKey', 'count', 'updatedAt'])
+        && data.uid == uid
+        && data.dateKey == dateKey
+        && data.count is number && data.count >= 0 && data.count <= 20
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppRecipe(data, recipeId) {
+      return data.keys().hasAll([
+          'id', 'title', 'category', 'durationMin', 'servings',
+          'vegetarian', 'express', 'noCook', 'description', 'ingredients', 'steps', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'category', 'durationMin', 'servings',
+          'vegetarian', 'express', 'noCook', 'image', 'accentColor',
+          'description', 'ingredients', 'steps', 'kcalEstimate', 'updatedAt'
+        ])
+        && data.id == recipeId
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+        && data.category in ['Jus', 'Smoothies', 'Tisanes', 'Petits-déjeuners', 'Déjeuners', 'Dîners', 'Soupes', 'Collations', 'Desserts']
+        && data.durationMin is number && data.durationMin >= 1 && data.durationMin <= 240
+        && data.servings is number && data.servings >= 1 && data.servings <= 12
+        && data.vegetarian is bool
+        && data.express is bool
+        && data.noCook is bool
+        && data.description is string && data.description.size() <= 500
+        && data.ingredients is list && data.ingredients.size() >= 1 && data.ingredients.size() <= 30
+        && data.steps is list && data.steps.size() >= 1 && data.steps.size() <= 25
+        && (!('image' in data) || data.image == null || (data.image is string && data.image.size() <= 400))
+        && (!('accentColor' in data) || (data.accentColor is string && data.accentColor.size() <= 20))
+        && (!('kcalEstimate' in data) || data.kcalEstimate == null || (data.kcalEstimate is number && data.kcalEstimate >= 0 && data.kcalEstimate <= 2500))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnalyticsMetric(data, metricId) {
+      return data.keys().hasAll(['id', 'kind', 'programId', 'dateKey', 'createdAt'])
+        && data.keys().hasOnly(['id', 'kind', 'programId', 'recipeId', 'weekNumber', 'dateKey', 'cohortKey', 'createdAt'])
+        && data.id == metricId
+        && data.kind in ['habit_completed', 'workout_completed', 'recipe_view', 'week_active']
+        && data.programId in ['objectif-forme-30', 'minceur-maison-90']
+        && isValidDateKey(data.dateKey)
+        && (!('recipeId' in data) || (data.recipeId is string && data.recipeId.size() <= 80))
+        && (!('weekNumber' in data) || (data.weekNumber is number && data.weekNumber >= 1 && data.weekNumber <= 52))
+        && (!('cohortKey' in data) || (data.cohortKey is string && data.cohortKey.size() <= 64))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEntitlement(data) {
+      return data.keys().hasAll(['uid', 'program', 'active', 'source', 'grantedAt'])
+        && data.keys().hasOnly(['uid', 'program', 'active', 'source', 'code', 'grantedAt'])
+        && isValidId(data.uid)
+        && data.program in ['objectif-forme-30', 'minceur-maison-90']
+        && data.active is bool
+        && data.source in ['access_code', 'admin_grant', 'email_grant']
+        && (!('code' in data) || (data.code is string && data.code.size() >= 4 && data.code.size() <= 64))
+        && data.grantedAt is timestamp;
+    }
+
+    function isValidAccessCode(data, codeId) {
+      return data.keys().hasAll(['code', 'program', 'used', 'createdAt'])
+        && data.keys().hasOnly(['code', 'program', 'used', 'usedBy', 'usedAt', 'expiresAt', 'createdAt'])
+        && data.code == codeId
+        && data.code is string && data.code.size() >= 6 && data.code.size() <= 40 && data.code.matches('^[A-Z0-9\\-]+$')
+        && data.program in ['objectif-forme-30', 'minceur-maison-90']
+        && data.used is bool
+        && (!('usedBy' in data) || data.usedBy == null || isValidId(data.usedBy))
+        && (!('usedAt' in data) || data.usedAt == null || data.usedAt is timestamp)
+        && (!('expiresAt' in data) || data.expiresAt == null || data.expiresAt is timestamp)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEmailGrant(data) {
+      return data.keys().hasAll(['email', 'program', 'active', 'claimed', 'createdAt'])
+        && data.keys().hasOnly(['email', 'program', 'active', 'claimed', 'claimedBy', 'createdAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.program in ['objectif-forme-30', 'minceur-maison-90']
+        && data.active is bool
+        && data.claimed is bool
+        && (!('claimedBy' in data) || data.claimedBy == null || isValidId(data.claimedBy))
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Connection ping doc (read-only)
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Admins registry
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminUid)
+        && isValidAdminRecord(incoming())
+        && incoming().uid == adminUid
+        && incoming().createdAt == request.time
+        && (isAdmin() || (isBootstrappedAdmin() && adminUid == request.auth.uid));
+      allow update, delete: if isAdmin();
+    }
+
+    // User Profiles (Admin can list administrative metadata only; individual health/mood/journal subcollections are strictly owner-only)
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(uid)
+        && isOwner(uid)
+        && isValidUserProfile(incoming(), uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(uid)
+        && isOwner(uid)
+        && isValidUserProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'adultConfirmed', 'healthNoticeAccepted', 'onboardingCompleted',
+          'programId', 'goal', 'preferredMoment', 'pace', 'activityLevel', 'diet', 'allergies',
+          'reminderTime', 'reminderChannel', 'dataConsentAccepted', 'remindersConsentAccepted',
+          'gentleMode', 'gentleModeReason', 'theme', 'soundAmbientEnabled', 'soundAmbientType',
+          'restDaysUsedWeeks', 'weeklyHabitsDone', 'updatedAt'
+        ]);
+      allow delete: if isValidId(uid) && isOwner(uid);
+
+      // Daily Check-ins subcollection (Strictly Owner-Only — never readable by Admin)
+      match /daily_checkins/{dateKey} {
+        allow get: if isValidId(uid) && isValidDateKey(dateKey) && isOwner(uid);
+        allow list: if isOwner(uid);
+        allow create: if isVerifiedUser()
+          && isValidId(uid) && isValidDateKey(dateKey)
+          && isOwner(uid)
+          && isValidDailyCheckin(incoming(), uid, dateKey)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(uid) && isValidDateKey(dateKey)
+          && isOwner(uid)
+          && isValidDailyCheckin(incoming(), uid, dateKey)
+          && incoming().uid == existing().uid
+          && incoming().dateKey == existing().dateKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'mealsDone', 'movementDone', 'waterDone', 'sleepDone',
+            'energyLevel', 'mood', 'restingDay', 'dayStarted', 'updatedAt'
+          ]);
+        allow delete: if isValidId(uid) && isValidDateKey(dateKey) && isOwner(uid);
+      }
+
+      // Guided Workout Logs subcollection (Strictly Owner-Only)
+      match /workout_logs/{logId} {
+        allow get: if isValidId(uid) && isValidId(logId) && isOwner(uid);
+        allow list: if isOwner(uid);
+        allow create: if isVerifiedUser()
+          && isValidId(uid) && isValidId(logId)
+          && isOwner(uid)
+          && isValidWorkoutLog(incoming(), uid, logId)
+          && incoming().createdAt == request.time;
+        allow delete: if isValidId(uid) && isValidId(logId) && isOwner(uid);
+      }
+
+      // Favorite Recipes subcollection (Strictly Owner-Only)
+      match /favorites/{recipeId} {
+        allow get: if isValidId(uid) && isValidId(recipeId) && isOwner(uid);
+        allow list: if isOwner(uid);
+        allow create: if isVerifiedUser()
+          && isValidId(uid) && isValidId(recipeId)
+          && isOwner(uid)
+          && isValidRecipeFavorite(incoming(), uid, recipeId)
+          && incoming().createdAt == request.time;
+        allow delete: if isValidId(uid) && isValidId(recipeId) && isOwner(uid);
+      }
+
+      // Weekly Meal Plans subcollection (Strictly Owner-Only)
+      match /meal_plans/{weekKey} {
+        allow get: if isValidId(uid) && isValidWeekKey(weekKey) && isOwner(uid);
+        allow list: if isOwner(uid);
+        allow create: if isVerifiedUser()
+          && isValidId(uid) && isValidWeekKey(weekKey)
+          && isOwner(uid)
+          && isValidMealPlanWeek(incoming(), uid, weekKey)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(uid) && isValidWeekKey(weekKey)
+          && isOwner(uid)
+          && isValidMealPlanWeek(incoming(), uid, weekKey)
+          && incoming().uid == existing().uid
+          && incoming().weekKey == existing().weekKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['slots', 'updatedAt']);
+        allow delete: if isValidId(uid) && isValidWeekKey(weekKey) && isOwner(uid);
+      }
+
+      // Weekly Shopping List subcollection (Strictly Owner-Only)
+      match /shopping_items/{weekKey} {
+        allow get: if isValidId(uid) && isValidWeekKey(weekKey) && isOwner(uid);
+        allow list: if isOwner(uid);
+        allow create: if isVerifiedUser()
+          && isValidId(uid) && isValidWeekKey(weekKey)
+          && isOwner(uid)
+          && isValidShoppingListWeek(incoming(), uid, weekKey)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(uid) && isValidWeekKey(weekKey)
+          && isOwner(uid)
+          && isValidShoppingListWeek(incoming(), uid, weekKey)
+          && incoming().uid == existing().uid
+          && incoming().weekKey == existing().weekKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['checkedKeys', 'customItems', 'updatedAt']);
+        allow delete: if isValidId(uid) && isValidWeekKey(weekKey) && isOwner(uid);
+      }
+
+      // Weekly Reviews subcollection (Strictly Owner-Only — never readable by Admin)
+      match /weekly_reviews/{weekKey} {
+        allow get: if isValidId(uid) && isValidWeekKey(weekKey) && isOwner(uid);
+        allow list: if isOwner(uid);
+        allow create: if isVerifiedUser()
+          && isValidId(uid) && isValidWeekKey(weekKey)
+          && isOwner(uid)
+          && isValidWeeklyReview(incoming(), uid, weekKey)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(uid) && isValidWeekKey(weekKey)
+          && isOwner(uid)
+          && isValidWeeklyReview(incoming(), uid, weekKey)
+          && incoming().uid == existing().uid
+          && incoming().weekKey == existing().weekKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'energyScore', 'sleepScore', 'movementFeel', 'winText',
+            'nextIntention', 'optionalWeightKg', 'optionalWaistCm', 'updatedAt'
+          ]);
+        allow delete: if isValidId(uid) && isValidWeekKey(weekKey) && isOwner(uid);
+      }
+
+      // Private Personal Journal Entries subcollection (Strictly Owner-Only — never readable by Admin)
+      match /journal_entries/{entryId} {
+        allow get: if isValidId(uid) && isValidId(entryId) && isOwner(uid);
+        allow list: if isOwner(uid);
+        allow create: if isVerifiedUser()
+          && isValidId(uid) && isValidId(entryId)
+          && isOwner(uid)
+          && isValidJournalEntry(incoming(), uid, entryId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(uid) && isValidId(entryId)
+          && isOwner(uid)
+          && isValidJournalEntry(incoming(), uid, entryId)
+          && incoming().uid == existing().uid
+          && incoming().id == existing().id
+          && incoming().dateKey == existing().dateKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'mood', 'gratitude', 'thoughtOfDay', 'note', 'updatedAt'
+          ]);
+        allow delete: if isValidId(uid) && isValidId(entryId) && isOwner(uid);
+      }
+
+      // Daily Coach Usage subcollection (Owner-Only)
+      match /coach_usage/{dateKey} {
+        allow get: if isValidId(uid) && isValidDateKey(dateKey) && isOwner(uid);
+        allow list: if isOwner(uid);
+        allow create, update: if isVerifiedUser()
+          && isValidId(uid) && isValidDateKey(dateKey)
+          && isOwner(uid)
+          && isValidCoachUsage(incoming(), uid, dateKey)
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(uid) && isValidDateKey(dateKey) && isOwner(uid);
+      }
+    }
+
+    // Entitlements (deterministic ID: {uid}_{program})
+    match /entitlements/{entitlementId} {
+      allow get: if isValidId(entitlementId) && isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if isValidId(entitlementId)
+        && isValidEntitlement(incoming())
+        && incoming().grantedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isVerifiedUser()
+            && entitlementId == (request.auth.uid + '_' + incoming().program)
+            && incoming().uid == request.auth.uid
+            && incoming().active == true
+            && incoming().source == 'access_code'
+            && ('code' in incoming())
+            && exists(/databases/$(database)/documents/access_codes/$(incoming().code))
+            && get(/databases/$(database)/documents/access_codes/$(incoming().code)).data.used == false
+            && get(/databases/$(database)/documents/access_codes/$(incoming().code)).data.program == incoming().program
+            && getAfter(/databases/$(database)/documents/access_codes/$(incoming().code)).data.used == true
+            && getAfter(/databases/$(database)/documents/access_codes/$(incoming().code)).data.usedBy == request.auth.uid
+          )
+          || (
+            isVerifiedUser()
+            && entitlementId == (request.auth.uid + '_' + incoming().program)
+            && incoming().uid == request.auth.uid
+            && incoming().active == true
+            && incoming().source == 'email_grant'
+            && ('code' in incoming())
+            && exists(/databases/$(database)/documents/email_grants/$(incoming().code))
+            && get(/databases/$(database)/documents/email_grants/$(incoming().code)).data.email == request.auth.token.email
+            && get(/databases/$(database)/documents/email_grants/$(incoming().code)).data.active == true
+            && get(/databases/$(database)/documents/email_grants/$(incoming().code)).data.claimed == false
+            && get(/databases/$(database)/documents/email_grants/$(incoming().code)).data.program == incoming().program
+            && getAfter(/databases/$(database)/documents/email_grants/$(incoming().code)).data.claimed == true
+            && getAfter(/databases/$(database)/documents/email_grants/$(incoming().code)).data.claimedBy == request.auth.uid
+          )
+        );
+      allow update: if isAdmin();
+      allow delete: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+    }
+
+    // Single-use Access Codes (Never listable by non-admins)
+    match /access_codes/{code} {
+      allow get: if isValidId(code) && isSignedIn();
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(code) && isValidAccessCode(incoming(), code) && incoming().createdAt == request.time;
+      allow update: if isValidId(code) && isValidAccessCode(incoming(), code) && (
+        isAdmin()
+        || (
+          isVerifiedUser()
+          && existing().used == false
+          && incoming().used == true
+          && incoming().usedBy == request.auth.uid
+          && incoming().usedAt == request.time
+          && incoming().code == existing().code
+          && incoming().program == existing().program
+          && incoming().createdAt == existing().createdAt
+          && (!('expiresAt' in existing()) || existing().expiresAt == null || existing().expiresAt > request.time)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['used', 'usedBy', 'usedAt'])
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Email Grants (Admin manages customer email access)
+    match /email_grants/{grantId} {
+      allow get: if isValidId(grantId) && (isAdmin() || (isVerifiedUser() && existing().email == request.auth.token.email));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.email == request.auth.token.email);
+      allow create: if isAdmin() && isValidId(grantId) && isValidEmailGrant(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(grantId) && isValidEmailGrant(incoming()) && (
+        isAdmin()
+        || (
+          isVerifiedUser()
+          && existing().email == request.auth.token.email
+          && existing().active == true
+          && existing().claimed == false
+          && incoming().claimed == true
+          && incoming().claimedBy == request.auth.uid
+          && incoming().email == existing().email
+          && incoming().program == existing().program
+          && incoming().active == existing().active
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['claimed', 'claimedBy'])
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Program Bundles (Gated strictly by active entitlement or admin)
+    match /program_bundles/{programId} {
+      allow get: if isValidId(programId) && (isAdmin() || hasActiveProgramEntitlement(programId));
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Admin-Managed Recipes (Readable by signed-in members, writable strictly by admin)
+    match /app_recipes/{recipeId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isAdmin()
+        && isValidId(recipeId)
+        && isValidAppRecipe(incoming(), recipeId)
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    // Non-PII, Non-Health Aggregated Analytics Metrics (Write-only by verified members, read/manage strictly by admin)
+    match /analytics_metrics/{metricId} {
+      allow get, list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(metricId)
+        && isValidAnalyticsMetric(incoming(), metricId)
+        && incoming().createdAt == request.time;
+      allow update, delete: if isAdmin();
+    }
+  }
+}
