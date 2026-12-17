@@ -31,18 +31,31 @@ import {
 } from './cache';
 import { DEMO_PROGRAMS } from '../data/demoPrograms';
 import { RECIPES_CATALOG } from '../data/recipesData';
+import { DEFAULT_OFFERS } from '../data/saasCatalog';
 import {
   AccessCodeRecord,
   AdminAggregatedStats,
   AdminMemberView,
   AnalyticsMetricKind,
   AnalyticsMetricRecord,
+  AppointmentRecord,
+  AppointmentSpecialty,
+  AppointmentStatus,
   CoachUsageRecord,
+  CommunityComment,
+  CommunityGroupId,
+  CommunityPost,
+  CommunityReactionType,
+  CommunityReport,
+  CouponRecord,
   DailyCheckin,
   EmailGrantRecord,
   Entitlement,
+  FoodLogEntry,
   JournalEntry,
   MealPlanWeek,
+  OfferPlan,
+  PlanTier,
   ProgramBundle,
   ProgramId,
   Recipe,
@@ -161,6 +174,18 @@ export async function createOrUpdateUserProfile(
       .map((s) => s.slice(0, 32))
       .slice(0, 60);
   }
+  if (payload.country) safeData.country = payload.country.trim().slice(0, 80);
+  if (typeof payload.marketingConsent === 'boolean') safeData.marketingConsent = payload.marketingConsent;
+  if (typeof payload.termsAccepted === 'boolean') safeData.termsAccepted = payload.termsAccepted;
+  if (Array.isArray(payload.completedWeeks)) {
+    safeData.completedWeeks = Array.from(
+      new Set(
+        payload.completedWeeks
+          .map((w) => Math.round(Number(w)))
+          .filter((w) => Number.isFinite(w) && w >= 1 && w <= 52)
+      )
+    ).slice(0, 52);
+  }
 
   try {
     if (isNew) {
@@ -219,14 +244,16 @@ export async function claimPendingEmailGrants(user: User): Promise<number> {
           claimed: true,
           claimedBy: user.uid,
         });
-        batch.set(doc(db, 'entitlements', entitlementId), {
+        const entPayload: Record<string, unknown> = {
           uid: user.uid,
           program: grant.program,
           active: true,
           source: 'email_grant',
           code: grantDoc.id,
           grantedAt: serverTimestamp(),
-        });
+        };
+        if (grant.planTier) entPayload.planTier = grant.planTier;
+        batch.set(doc(db, 'entitlements', entitlementId), entPayload);
         await batch.commit();
         claimedCount++;
       }
@@ -286,14 +313,16 @@ export async function redeemAccessCode(
       usedBy: uid,
       usedAt: serverTimestamp(),
     });
-    batch.set(doc(db, 'entitlements', entitlementId), {
+    const entPayload: Record<string, unknown> = {
       uid,
       program: codeData.program,
       active: true,
       source: 'access_code',
       code: codeKey,
       grantedAt: serverTimestamp(),
-    });
+    };
+    if (codeData.planTier) entPayload.planTier = codeData.planTier;
+    batch.set(doc(db, 'entitlements', entitlementId), entPayload);
     await batch.commit();
 
     return { success: true, program: codeData.program };
@@ -777,6 +806,7 @@ export async function exportUserDataJson(uid: string): Promise<string> {
     shoppingSnap,
     reviewsSnap,
     journalSnap,
+    mealLogsSnap,
   ] = await Promise.all([
     fetchUserProfile(uid),
     fetchUserEntitlements(uid),
@@ -787,6 +817,7 @@ export async function exportUserDataJson(uid: string): Promise<string> {
     getDocs(collection(db, 'users', uid, 'shopping_items')),
     getDocs(collection(db, 'users', uid, 'weekly_reviews')),
     getDocs(collection(db, 'users', uid, 'journal_entries')),
+    getDocs(collection(db, 'users', uid, 'meal_logs')),
   ]);
 
   return JSON.stringify(
@@ -802,6 +833,7 @@ export async function exportUserDataJson(uid: string): Promise<string> {
       shoppingLists: shoppingSnap.docs.map((d) => d.data()),
       weeklyReviews: reviewsSnap.docs.map((d) => d.data()),
       journalEntries: journalSnap.docs.map((d) => d.data()),
+      foodLogs: mealLogsSnap.docs.map((d) => d.data()),
     },
     null,
     2
@@ -819,6 +851,7 @@ export async function deleteAccountAndData(user: User): Promise<void> {
       'shopping_items',
       'weekly_reviews',
       'journal_entries',
+      'meal_logs',
       'coach_usage',
     ];
     const snaps = await Promise.all(subNames.map((sub) => getDocs(collection(db, 'users', uid, sub))));
@@ -845,7 +878,8 @@ export async function deleteAccountAndData(user: User): Promise<void> {
 export async function adminGenerateAccessCodes(
   program: ProgramId,
   count = 5,
-  expiresAtDateStr?: string
+  expiresAtDateStr?: string,
+  planTier?: PlanTier
 ): Promise<string[]> {
   const prefix = program === 'objectif-forme-30' ? 'SL30' : 'SL90';
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -867,7 +901,7 @@ export async function adminGenerateAccessCodes(
     }
     const code = `${prefix}-${suffix}`;
     created.push(code);
-    batch.set(doc(db, 'access_codes', code), {
+    const codeDoc: Record<string, unknown> = {
       code,
       program,
       used: false,
@@ -875,7 +909,9 @@ export async function adminGenerateAccessCodes(
       usedAt: null,
       expiresAt: expiresAtVal,
       createdAt: serverTimestamp(),
-    });
+    };
+    if (planTier) codeDoc.planTier = planTier;
+    batch.set(doc(db, 'access_codes', code), codeDoc);
   }
 
   try {
@@ -908,18 +944,24 @@ export async function adminListEmailGrants(): Promise<EmailGrantRecord[]> {
   }
 }
 
-export async function adminCreateEmailGrant(email: string, program: ProgramId): Promise<void> {
+export async function adminCreateEmailGrant(
+  email: string,
+  program: ProgramId,
+  planTier?: PlanTier
+): Promise<void> {
   const cleanEmail = email.trim().toLowerCase();
   const safeId = `${cleanEmail.replace(/[^a-z0-9]/g, '_')}_${program}`.slice(0, 120);
+  const payload: Record<string, unknown> = {
+    email: cleanEmail,
+    program,
+    active: true,
+    claimed: false,
+    claimedBy: null,
+    createdAt: serverTimestamp(),
+  };
+  if (planTier) payload.planTier = planTier;
   try {
-    await setDoc(doc(db, 'email_grants', safeId), {
-      email: cleanEmail,
-      program,
-      active: true,
-      claimed: false,
-      claimedBy: null,
-      createdAt: serverTimestamp(),
-    });
+    await setDoc(doc(db, 'email_grants', safeId), payload);
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `email_grants/${safeId}`);
   }
@@ -960,16 +1002,22 @@ export async function adminRevokeEmailAccess(
   }
 }
 
-export async function adminGrantSelfOrUserByUid(uid: string, program: ProgramId): Promise<void> {
+export async function adminGrantSelfOrUserByUid(
+  uid: string,
+  program: ProgramId,
+  planTier?: PlanTier
+): Promise<void> {
   const entitlementId = `${uid}_${program}`;
+  const payload: Record<string, unknown> = {
+    uid,
+    program,
+    active: true,
+    source: 'admin_grant',
+    grantedAt: serverTimestamp(),
+  };
+  if (planTier) payload.planTier = planTier;
   try {
-    await setDoc(doc(db, 'entitlements', entitlementId), {
-      uid,
-      program,
-      active: true,
-      source: 'admin_grant',
-      grantedAt: serverTimestamp(),
-    });
+    await setDoc(doc(db, 'entitlements', entitlementId), payload);
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `entitlements/${entitlementId}`);
   }
@@ -1163,4 +1211,325 @@ export async function adminFetchAggregatedStats(recipes: Recipe[]): Promise<Admi
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'analytics_metrics');
   }
+}
+
+// --- SaaS Ecosystem Persistence: Food Journal, Offers, Coupons, Community, Premium ---
+
+function timestampToMs(val: unknown): number {
+  if (!val) return 0;
+  if (typeof val === 'object' && val !== null && 'toMillis' in val && typeof (val as { toMillis: () => number }).toMillis === 'function') {
+    return (val as { toMillis: () => number }).toMillis();
+  }
+  if (typeof val === 'string') return Date.parse(val) || 0;
+  return 0;
+}
+
+export async function fetchFoodLogs(uid: string): Promise<FoodLogEntry[]> {
+  const cached = getCachedModuleData<FoodLogEntry[]>(uid, 'meal_logs');
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return cached || [];
+  try {
+    const q = query(collection(db, 'users', uid, 'meal_logs'), orderBy('createdAt', 'desc'), limit(80));
+    const snap = await getDocs(q);
+    const items = snap.docs.map((d) => d.data() as FoodLogEntry);
+    setCachedModuleData(uid, 'meal_logs', items);
+    return items;
+  } catch {
+    return cached || [];
+  }
+}
+
+export async function saveFoodLog(
+  uid: string,
+  entry: Omit<FoodLogEntry, 'id' | 'uid' | 'createdAt'>
+): Promise<FoodLogEntry> {
+  const id = `meal_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const payload: Record<string, unknown> = {
+    id,
+    uid,
+    dateKey: entry.dateKey,
+    timeLabel: entry.timeLabel.slice(0, 8),
+    mealType: entry.mealType,
+    title: entry.title.slice(0, 120),
+    foods: entry.foods.slice(0, 400),
+    families: entry.families.slice(0, 6),
+    createdAt: serverTimestamp(),
+  };
+  if (entry.quantityNote) payload.quantityNote = entry.quantityNote.slice(0, 120);
+  if (entry.comment) payload.comment = entry.comment.slice(0, 300);
+
+  await setDoc(doc(db, 'users', uid, 'meal_logs', id), payload);
+  return {
+    id,
+    uid,
+    dateKey: entry.dateKey,
+    timeLabel: entry.timeLabel,
+    mealType: entry.mealType,
+    title: entry.title,
+    foods: entry.foods,
+    quantityNote: entry.quantityNote,
+    comment: entry.comment,
+    families: entry.families,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+export async function deleteFoodLog(uid: string, id: string): Promise<void> {
+  await deleteDoc(doc(db, 'users', uid, 'meal_logs', id));
+}
+
+export async function fetchPublicOffers(): Promise<OfferPlan[]> {
+  try {
+    const snap = await getDocs(collection(db, 'offers_config'));
+    if (snap.empty) return DEFAULT_OFFERS;
+    const overrides = new Map<string, Partial<OfferPlan>>();
+    snap.docs.forEach((d) => overrides.set(d.id, d.data() as Partial<OfferPlan>));
+    return DEFAULT_OFFERS.map((base) => {
+      const ov = overrides.get(base.id);
+      if (!ov) return base;
+      return {
+        ...base,
+        priceEur: typeof ov.priceEur === 'number' ? ov.priceEur : base.priceEur,
+        priceXof: typeof ov.priceXof === 'number' ? ov.priceXof : base.priceXof,
+        durationDays: typeof ov.durationDays === 'number' ? ov.durationDays : base.durationDays,
+        active: typeof ov.active === 'boolean' ? ov.active : base.active,
+      };
+    });
+  } catch {
+    return DEFAULT_OFFERS;
+  }
+}
+
+export async function adminSaveOffer(offer: OfferPlan): Promise<void> {
+  await setDoc(doc(db, 'offers_config', offer.id), {
+    id: offer.id,
+    tier: offer.tier,
+    name: offer.name.slice(0, 60),
+    priceEur: Math.max(0, Math.min(10000, Number(offer.priceEur) || 0)),
+    priceXof: Math.max(0, Math.min(10000000, Math.round(Number(offer.priceXof) || 0))),
+    durationDays: Math.max(1, Math.min(1095, Math.round(Number(offer.durationDays) || 30))),
+    active: Boolean(offer.active),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function adminListCoupons(): Promise<CouponRecord[]> {
+  try {
+    const snap = await getDocs(collection(db, 'coupons'));
+    return snap.docs.map((d) => d.data() as CouponRecord);
+  } catch {
+    return [];
+  }
+}
+
+export async function adminSaveCoupon(coupon: CouponRecord): Promise<void> {
+  const payload: Record<string, unknown> = {
+    code: coupon.code.toUpperCase().slice(0, 24),
+    discountType: coupon.discountType,
+    discountValue: Math.max(1, Math.min(1000, Number(coupon.discountValue) || 1)),
+    active: Boolean(coupon.active),
+    createdAt: serverTimestamp(),
+  };
+  if (coupon.note) payload.note = coupon.note.slice(0, 120);
+  await setDoc(doc(db, 'coupons', coupon.code.toUpperCase()), payload);
+}
+
+export async function adminDeleteCoupon(code: string): Promise<void> {
+  await deleteDoc(doc(db, 'coupons', code));
+}
+
+export async function fetchCommunityPosts(groupId: CommunityGroupId): Promise<CommunityPost[]> {
+  try {
+    const q = query(collection(db, 'community_posts'), where('groupId', '==', groupId), limit(60));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => d.data() as CommunityPost)
+      .filter((p) => !p.hidden)
+      .sort((a, b) => timestampToMs(b.createdAt) - timestampToMs(a.createdAt));
+  } catch {
+    return [];
+  }
+}
+
+export async function createCommunityPost(input: {
+  groupId: CommunityGroupId;
+  authorUid: string;
+  authorName: string;
+  content: string;
+}): Promise<void> {
+  const id = `post_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  await setDoc(doc(db, 'community_posts', id), {
+    id,
+    groupId: input.groupId,
+    authorUid: input.authorUid,
+    authorName: input.authorName.trim().slice(0, 80) || 'Membre',
+    content: input.content.trim().slice(0, 1200),
+    hidden: false,
+    createdAt: serverTimestamp(),
+  });
+}
+
+export async function deleteCommunityPost(postId: string): Promise<void> {
+  await deleteDoc(doc(db, 'community_posts', postId));
+}
+
+export async function fetchPostComments(postId: string): Promise<CommunityComment[]> {
+  try {
+    const q = query(collection(db, 'community_posts', postId, 'comments'), limit(50));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => d.data() as CommunityComment)
+      .sort((a, b) => timestampToMs(a.createdAt) - timestampToMs(b.createdAt));
+  } catch {
+    return [];
+  }
+}
+
+export async function addPostComment(
+  postId: string,
+  input: { authorUid: string; authorName: string; content: string }
+): Promise<void> {
+  const id = `cmt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  await setDoc(doc(db, 'community_posts', postId, 'comments', id), {
+    id,
+    postId,
+    authorUid: input.authorUid,
+    authorName: input.authorName.trim().slice(0, 80) || 'Membre',
+    content: input.content.trim().slice(0, 600),
+    createdAt: serverTimestamp(),
+  });
+}
+
+export async function fetchPostReactions(
+  postId: string,
+  myUid: string
+): Promise<{ counts: Record<CommunityReactionType, number>; mine: CommunityReactionType | null }> {
+  const counts: Record<CommunityReactionType, number> = { soutien: 0, bravo: 0, inspiration: 0 };
+  let mine: CommunityReactionType | null = null;
+  try {
+    const snap = await getDocs(collection(db, 'community_posts', postId, 'reactions'));
+    snap.docs.forEach((d) => {
+      const data = d.data() as { uid?: string; type?: CommunityReactionType };
+      if (data.type && data.type in counts) {
+        counts[data.type]++;
+        if (d.id === myUid) mine = data.type;
+      }
+    });
+  } catch {
+    // Ignore offline reaction fetch error
+  }
+  return { counts, mine };
+}
+
+export async function togglePostReaction(
+  postId: string,
+  uid: string,
+  type: CommunityReactionType | null
+): Promise<void> {
+  const ref = doc(db, 'community_posts', postId, 'reactions', uid);
+  if (!type) {
+    await deleteDoc(ref);
+  } else {
+    await setDoc(ref, {
+      uid,
+      type,
+      createdAt: serverTimestamp(),
+    });
+  }
+}
+
+export async function reportCommunityPost(input: {
+  postId: string;
+  postExcerpt: string;
+  reporterUid: string;
+  reason: string;
+}): Promise<void> {
+  const id = `rep_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  await setDoc(doc(db, 'community_reports', id), {
+    id,
+    postId: input.postId.slice(0, 128),
+    postExcerpt: input.postExcerpt.slice(0, 200),
+    reporterUid: input.reporterUid,
+    reason: input.reason.slice(0, 200),
+    status: 'open',
+    createdAt: serverTimestamp(),
+  });
+}
+
+export async function adminListReports(): Promise<CommunityReport[]> {
+  try {
+    const snap = await getDocs(collection(db, 'community_reports'));
+    return snap.docs
+      .map((d) => d.data() as CommunityReport)
+      .sort((a, b) => timestampToMs(b.createdAt) - timestampToMs(a.createdAt));
+  } catch {
+    return [];
+  }
+}
+
+export async function adminResolveReport(
+  reportId: string,
+  status: 'resolved' | 'dismissed'
+): Promise<void> {
+  await updateDoc(doc(db, 'community_reports', reportId), { status });
+}
+
+export async function fetchUserAppointments(uid: string): Promise<AppointmentRecord[]> {
+  try {
+    const q = query(collection(db, 'premium_appointments'), where('clientUid', '==', uid), limit(40));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => d.data() as AppointmentRecord)
+      .sort((a, b) => timestampToMs(b.createdAt) - timestampToMs(a.createdAt));
+  } catch {
+    return [];
+  }
+}
+
+export async function adminListAppointments(): Promise<AppointmentRecord[]> {
+  try {
+    const snap = await getDocs(collection(db, 'premium_appointments'));
+    return snap.docs
+      .map((d) => d.data() as AppointmentRecord)
+      .sort((a, b) => timestampToMs(b.createdAt) - timestampToMs(a.createdAt));
+  } catch {
+    return [];
+  }
+}
+
+export async function createAppointment(input: {
+  clientUid: string;
+  clientName: string;
+  clientEmail: string;
+  specialty: AppointmentSpecialty;
+  preferredDate: string;
+  preferredSlot: string;
+  clientNote?: string;
+}): Promise<void> {
+  const id = `appt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const payload: Record<string, unknown> = {
+    id,
+    clientUid: input.clientUid,
+    clientName: input.clientName.slice(0, 80) || 'Membre',
+    clientEmail: input.clientEmail.slice(0, 200),
+    specialty: input.specialty,
+    preferredDate: input.preferredDate.slice(0, 10),
+    preferredSlot: input.preferredSlot.slice(0, 40),
+    status: 'requested',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (input.clientNote) payload.clientNote = input.clientNote.slice(0, 600);
+  await setDoc(doc(db, 'premium_appointments', id), payload);
+}
+
+export async function updateAppointment(
+  id: string,
+  patch: { status?: AppointmentStatus; specialistNote?: string }
+): Promise<void> {
+  const payload: Record<string, unknown> = { updatedAt: serverTimestamp() };
+  if (patch.status) payload.status = patch.status;
+  if (typeof patch.specialistNote === 'string') {
+    payload.specialistNote = patch.specialistNote.slice(0, 1500);
+  }
+  await updateDoc(doc(db, 'premium_appointments', id), payload);
 }

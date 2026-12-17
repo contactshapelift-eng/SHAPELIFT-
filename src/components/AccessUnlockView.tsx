@@ -1,32 +1,41 @@
 import React, { useState } from 'react';
 import { User, signOut } from 'firebase/auth';
-import { Check, KeyRound, Leaf, LogOut, RefreshCw, Shield, Sparkles } from 'lucide-react';
+import { ArrowLeft, Check, KeyRound, Leaf, LogOut, RefreshCw, Shield, Sparkles } from 'lucide-react';
 import { auth } from '../lib/firebase';
 import { claimPendingEmailGrants, redeemAccessCode } from '../lib/firestoreService';
-import { PROGRAM_META } from '../data/demoPrograms';
-import { ProgramId } from '../types/app';
+import { DEFAULT_OFFERS, formatPrice } from '../data/saasCatalog';
+import { CurrencyCode, LegalDocId, OfferPlan, ProgramId } from '../types/app';
 import { triggerHaptic } from '../lib/haptics';
 
 interface AccessUnlockViewProps {
   user: User;
   isAdmin: boolean;
+  offers?: OfferPlan[];
   onUnlocked: (program: ProgramId) => Promise<void>;
   onOpenAdmin: () => void;
   onOpenPrivacy: () => void;
+  onOpenLegal?: (doc: LegalDocId) => void;
+  onBackToSite?: () => void;
 }
 
 export const AccessUnlockView: React.FC<AccessUnlockViewProps> = ({
   user,
   isAdmin,
+  offers,
   onUnlocked,
   onOpenAdmin,
   onOpenPrivacy,
+  onOpenLegal,
+  onBackToSite,
 }) => {
   const [code, setCode] = useState('');
+  const [currency, setCurrency] = useState<CurrencyCode>('EUR');
   const [loading, setLoading] = useState(false);
   const [checkingEmail, setCheckingEmail] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  const visibleOffers = (offers && offers.length > 0 ? offers : DEFAULT_OFFERS).filter((o) => o.active !== false);
 
   const handleSubmitCode = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,9 +78,9 @@ export const AccessUnlockView: React.FC<AccessUnlockViewProps> = ({
 
   return (
     <div className="min-h-screen bg-[#FBFCF6] dark:bg-[#061810] text-[#07452C] dark:text-[#F4F7F2] px-4 py-6 sm:px-8 sm:py-10">
-      <div className="max-w-4xl mx-auto space-y-8">
+      <div className="max-w-6xl mx-auto space-y-8">
         {/* Top bar */}
-        <header className="flex items-center justify-between gap-4">
+        <header className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
             <span className="h-9 w-9 rounded-xl bg-[#07452C] text-[#FBFCF6] flex items-center justify-center">
               <Leaf className="w-4 h-4" />
@@ -81,7 +90,17 @@ export const AccessUnlockView: React.FC<AccessUnlockViewProps> = ({
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {onBackToSite && (
+              <button
+                type="button"
+                onClick={onBackToSite}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#07452C]/15 dark:border-[#E4F0E4]/15 px-3.5 py-2 text-xs font-medium min-h-[40px] whitespace-nowrap hover:bg-[#E4F0E4]/50 dark:hover:bg-[#0C291C]"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Voir les offres</span>
+              </button>
+            )}
             {isAdmin && (
               <button
                 type="button"
@@ -113,7 +132,7 @@ export const AccessUnlockView: React.FC<AccessUnlockViewProps> = ({
               Débloque ton programme Shapelift
             </h1>
             <p className="mt-2 text-sm text-[#07452C]/75 dark:text-[#E4F0E4]/80 leading-relaxed">
-              Le contenu est réservé aux personnes ayant acquis l’un de nos guides numériques. Saisis le code d’accès reçu après ta commande, ou vérifie si un accès a déjà été attribué à ton adresse e-mail.
+              Le contenu est réservé aux membres ayant acquis une offre SHAPELIFT. Saisis le code d’accès reçu après ta commande, ou vérifie si un accès a déjà été attribué à ton adresse e-mail.
             </p>
           </div>
 
@@ -174,55 +193,90 @@ export const AccessUnlockView: React.FC<AccessUnlockViewProps> = ({
           </div>
         </section>
 
-        {/* Preview of the 2 guides */}
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {(['objectif-forme-30', 'minceur-maison-90'] as ProgramId[]).map((pid) => {
-            const meta = PROGRAM_META[pid];
-            return (
+        {/* Offers overview */}
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-semibold">Les offres SHAPELIFT</h2>
+              <p className="text-xs text-[#07452C]/70 dark:text-[#E4F0E4]/70">
+                Commande sur la plateforme externe puis active ton accès ici avec ton code ou ton e-mail.
+              </p>
+            </div>
+            <div className="inline-flex rounded-xl bg-[#E4F0E4] dark:bg-[#0C291C] p-1">
+              {(['EUR', 'XOF'] as CurrencyCode[]).map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setCurrency(c)}
+                  className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold ${
+                    currency === c
+                      ? 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6]'
+                      : 'text-[#07452C]/75 dark:text-[#E4F0E4]/75'
+                  }`}
+                >
+                  {c === 'EUR' ? 'EUR' : 'FCFA'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+            {visibleOffers.map((offer) => (
               <article
-                key={pid}
-                className="rounded-3xl overflow-hidden bg-white/85 dark:bg-[#0C291C]/85 border border-[#07452C]/10 dark:border-[#E4F0E4]/10 flex flex-col"
+                key={offer.id}
+                className={`rounded-3xl p-5 border flex flex-col justify-between space-y-4 ${
+                  offer.highlighted
+                    ? 'bg-[#07452C] text-[#FBFCF6] border-[#07452C]'
+                    : 'bg-white/90 dark:bg-[#0C291C]/90 border-[#07452C]/10 dark:border-[#E4F0E4]/10'
+                }`}
               >
-                <div className="aspect-[4/3] w-full overflow-hidden bg-[#E4F0E4] dark:bg-[#1B6849]/20">
-                  <img
-                    src={meta.image}
-                    alt={meta.title}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-                <div className="p-6 flex-1 flex flex-col justify-between space-y-4">
-                  <div>
-                    <p className="text-xs text-[#1B6849] dark:text-[#E8774E] font-medium">
-                      {meta.durationLabel}
-                    </p>
-                    <h2 className="mt-1 text-xl font-semibold">{meta.title}</h2>
-                    <p className="mt-2 text-sm text-[#07452C]/75 dark:text-[#E4F0E4]/80 leading-relaxed">
-                      {meta.tagline}
-                    </p>
+                <div>
+                  <h3 className="text-sm font-semibold uppercase tracking-wide">{offer.name}</h3>
+                  <div className="mt-2 text-2xl font-semibold tabular-nums">
+                    {formatPrice(
+                      offer.priceEur,
+                      offer.priceXof,
+                      currency,
+                      offer.billingType === 'monthly' ? ' / mois' : ''
+                    )}
                   </div>
-                  <ul className="space-y-2 text-xs text-[#07452C]/85 dark:text-[#E4F0E4]/85">
-                    {meta.highlights.map((h) => (
-                      <li key={h} className="flex items-start gap-2">
-                        <Check className="w-4 h-4 text-[#1B6849] dark:text-[#E8774E] shrink-0 mt-0.5" />
-                        <span>{h}</span>
+                  <p className={`text-xs mt-0.5 ${offer.highlighted ? 'text-[#E4F0E4]/80' : 'opacity-70'}`}>
+                    {offer.durationLabel}
+                  </p>
+                  <ul className="mt-4 space-y-1.5 text-xs">
+                    {offer.features.slice(0, 4).map((f) => (
+                      <li key={f} className="flex items-start gap-2">
+                        <Check className="w-3.5 h-3.5 text-[#E8774E] shrink-0 mt-0.5" />
+                        <span>{f}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
+                <p className={`text-[11px] leading-snug ${offer.highlighted ? 'text-[#E4F0E4]/75' : 'opacity-65'}`}>
+                  {offer.accessConditions}
+                </p>
               </article>
-            );
-          })}
+            ))}
+          </div>
         </section>
 
-        <footer className="text-center pb-4">
+        <footer className="text-center pb-4 flex flex-wrap justify-center gap-4">
           <button
             type="button"
-            onClick={onOpenPrivacy}
+            onClick={() => (onOpenLegal ? onOpenLegal('confidentialite') : onOpenPrivacy())}
             className="text-xs text-[#07452C]/65 dark:text-[#E4F0E4]/65 underline underline-offset-2 hover:opacity-80"
           >
             Confidentialité & gestion de mes données
           </button>
+          {onOpenLegal && (
+            <button
+              type="button"
+              onClick={() => onOpenLegal('cgv')}
+              className="text-xs text-[#07452C]/65 dark:text-[#E4F0E4]/65 underline underline-offset-2 hover:opacity-80"
+            >
+              CGV & Mentions légales
+            </button>
+          )}
         </footer>
       </div>
     </div>

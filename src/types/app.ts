@@ -1,4 +1,25 @@
 export type ProgramId = 'objectif-forme-30' | 'minceur-maison-90';
+export type PlanTier = 'essentiel' | 'transformation' | 'premium' | 'club';
+export type UserRole =
+  | 'super_admin'
+  | 'admin'
+  | 'content_manager'
+  | 'dietitian'
+  | 'coach'
+  | 'moderator'
+  | 'support'
+  | 'client';
+export type CurrencyCode = 'EUR' | 'XOF';
+export type PublicPageId = 'accueil' | 'methode' | 'programmes' | 'application' | 'blog' | 'communaute';
+export type LegalDocId =
+  | 'mentions'
+  | 'cgv'
+  | 'cgu'
+  | 'confidentialite'
+  | 'cookies'
+  | 'remboursement'
+  | 'abonnements'
+  | 'sante';
 
 export type GoalOption = 'energy' | 'habits' | 'gentle_balance' | 'joy_of_movement' | 'organize';
 export type PreferredMoment = 'matin' | 'midi' | 'soir';
@@ -8,7 +29,15 @@ export type DietOption = 'tout' | 'vegetarien';
 export type GentleModeReason = 'none' | 'postpartum' | 'eating_disorder_history' | 'preference';
 export type ThemePreference = 'light' | 'dark' | 'auto';
 export type AmbientSoundType = 'rain' | 'wind' | 'birds';
-export type TabId = 'jardin' | 'aujourdhui' | 'recettes' | 'suivi' | 'moi';
+export type TabId =
+  | 'jardin'
+  | 'aujourdhui'
+  | 'recettes'
+  | 'suivi'
+  | 'communaute'
+  | 'bibliotheque'
+  | 'premium'
+  | 'moi';
 
 export interface UserProfile {
   uid: string;
@@ -17,6 +46,15 @@ export interface UserProfile {
   adultConfirmed: boolean;
   healthNoticeAccepted: boolean;
   onboardingCompleted: boolean;
+  country?: string;
+  timezone?: string;
+  marketingConsent?: boolean;
+  termsAccepted?: boolean;
+  ageRange?: string;
+  cookingTimeMin?: number;
+  equipment?: string;
+  role?: UserRole;
+  planTier?: PlanTier;
   programId?: ProgramId;
   goal?: GoalOption;
   preferredMoment?: PreferredMoment;
@@ -35,6 +73,7 @@ export interface UserProfile {
   soundAmbientType?: AmbientSoundType;
   restDaysUsedWeeks?: string[];
   weeklyHabitsDone?: string[];
+  completedWeeks?: number[];
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -43,9 +82,11 @@ export interface Entitlement {
   id: string;
   uid: string;
   program: ProgramId;
+  planTier?: PlanTier;
   active: boolean;
-  source: 'access_code' | 'admin_grant' | 'email_grant';
+  source: 'access_code' | 'admin_grant' | 'email_grant' | 'payment_webhook';
   code?: string;
+  expiresAt?: unknown;
   grantedAt?: unknown;
 }
 
@@ -98,6 +139,7 @@ export interface ProgramBundle {
 export interface AccessCodeRecord {
   code: string;
   program: ProgramId;
+  planTier?: PlanTier;
   used: boolean;
   usedBy?: string | null;
   usedAt?: unknown;
@@ -109,6 +151,7 @@ export interface EmailGrantRecord {
   id: string;
   email: string;
   program: ProgramId;
+  planTier?: PlanTier;
   active: boolean;
   claimed: boolean;
   claimedBy?: string | null;
@@ -191,6 +234,13 @@ export interface Recipe {
   vegetarian: boolean;
   express: boolean;
   noCook: boolean;
+  origin?: 'africaine' | 'europeenne' | 'internationale';
+  budgetFriendly?: boolean;
+  prepTimeMin?: number;
+  cookTimeMin?: number;
+  allergens?: string[];
+  storageTip?: string;
+  substitutions?: string;
   image?: string;
   accentColor: string;
   description: string;
@@ -324,4 +374,141 @@ export interface AdminAggregatedStats {
   completedWorkoutsCount: number;
   topRecipes: { recipeId: string; title: string; views: number }[];
   weeklyDropOff: { weekLabel: string; reachedCount: number; retentionPct: number }[];
+}
+
+// --- SaaS Ecosystem Types (Offers, Food Journal, Library, Community, Premium, Blog) ---
+
+export interface OfferPlan {
+  id: PlanTier;
+  tier: PlanTier;
+  name: string;
+  tagline: string;
+  priceEur: number;
+  priceXof: number;
+  durationLabel: string;
+  durationDays: number;
+  billingType: 'one_time' | 'monthly';
+  linkedProgram: ProgramId;
+  active: boolean;
+  highlighted?: boolean;
+  accessConditions: string;
+  features: string[];
+  updatedAt?: unknown;
+}
+
+export interface CouponRecord {
+  code: string;
+  discountType: 'percent' | 'fixed_eur';
+  discountValue: number;
+  active: boolean;
+  note?: string;
+  createdAt?: unknown;
+}
+
+export type FoodMealType = 'petit-dejeuner' | 'dejeuner' | 'diner' | 'collation' | 'boisson';
+export type FoodFamilyTag = 'legumes' | 'proteines' | 'feculents' | 'bonnes-graisses' | 'hydratation';
+
+export interface FoodLogEntry {
+  id: string;
+  uid: string;
+  dateKey: string;
+  timeLabel: string;
+  mealType: FoodMealType;
+  title: string;
+  foods: string;
+  quantityNote?: string;
+  comment?: string;
+  families: FoodFamilyTag[];
+  createdAt?: unknown;
+}
+
+export type LibraryCategory = 'Ebooks' | 'Guides PDF' | 'Templates' | 'Audios' | 'Fiches pratiques';
+
+export interface LibraryResource {
+  id: string;
+  title: string;
+  category: LibraryCategory;
+  requiredTier: PlanTier | 'free';
+  durationLabel: string;
+  summary: string;
+  sections: { heading: string; body: string }[];
+  printableChecklist?: string[];
+  audioScript?: string[];
+}
+
+export type CommunityGroupId =
+  | 'generale'
+  | 'debutantes'
+  | 'alimentation'
+  | 'activite'
+  | 'organisation'
+  | 'defis'
+  | 'premium';
+
+export type CommunityReactionType = 'soutien' | 'bravo' | 'inspiration';
+
+export interface CommunityPost {
+  id: string;
+  groupId: CommunityGroupId;
+  authorUid: string;
+  authorName: string;
+  content: string;
+  hidden?: boolean;
+  createdAt?: unknown;
+}
+
+export interface CommunityComment {
+  id: string;
+  postId: string;
+  authorUid: string;
+  authorName: string;
+  content: string;
+  createdAt?: unknown;
+}
+
+export interface CommunityReport {
+  id: string;
+  postId: string;
+  postExcerpt: string;
+  reporterUid: string;
+  reason: string;
+  status: 'open' | 'resolved' | 'dismissed';
+  createdAt?: unknown;
+}
+
+export type AppointmentSpecialty =
+  | 'Bilan initial'
+  | 'Nutrition & habitudes'
+  | 'Activité physique'
+  | 'Bilan final & continuité';
+
+export type AppointmentStatus = 'requested' | 'confirmed' | 'completed' | 'cancelled';
+
+export interface AppointmentRecord {
+  id: string;
+  clientUid: string;
+  clientName: string;
+  clientEmail: string;
+  professionalUid?: string | null;
+  professionalName?: string;
+  specialty: AppointmentSpecialty;
+  preferredDate: string;
+  preferredSlot: string;
+  clientNote?: string;
+  specialistNote?: string;
+  status: AppointmentStatus;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface BlogArticle {
+  id: string;
+  title: string;
+  category: string;
+  dateLabel: string;
+  readTime: string;
+  author: string;
+  image: string;
+  excerpt: string;
+  paragraphs: string[];
 }

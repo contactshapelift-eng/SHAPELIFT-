@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -54,9 +54,35 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [sprouting, setSprouting] = useState(false);
 
+  const signupDraftRef = useRef<{
+    displayName?: string;
+    country?: string;
+    marketingConsent?: boolean;
+    termsAccepted?: boolean;
+  } | null>(null);
+
   const [displayName, setDisplayName] = useState(
     existingProfile?.displayName || user.displayName?.split(' ')[0] || ''
   );
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem('sl_signup_draft');
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as {
+        displayName?: string;
+        country?: string;
+        marketingConsent?: boolean;
+        termsAccepted?: boolean;
+      };
+      signupDraftRef.current = parsed;
+      if (!existingProfile?.displayName && parsed.displayName) {
+        setDisplayName((prev) => prev || parsed.displayName || '');
+      }
+    } catch {
+      // Ignore invalid draft
+    }
+  }, [existingProfile?.displayName]);
   const [programId, setProgramId] = useState<ProgramId>(existingProfile?.programId || defaultProgram);
   const [goal, setGoal] = useState<GoalOption>(existingProfile?.goal || 'habits');
   const [preferredMoment, setPreferredMoment] = useState<PreferredMoment>(
@@ -133,12 +159,18 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
     setSaving(true);
     setError(null);
     try {
+      const draft = signupDraftRef.current;
       const payload: Omit<UserProfile, 'uid' | 'createdAt' | 'updatedAt'> = {
         email: user.email || '',
         displayName: displayName.trim().slice(0, 80),
         adultConfirmed,
         healthNoticeAccepted,
         onboardingCompleted: true,
+        ...(draft?.country || existingProfile?.country
+          ? { country: existingProfile?.country || draft?.country }
+          : {}),
+        marketingConsent: existingProfile?.marketingConsent ?? draft?.marketingConsent ?? false,
+        termsAccepted: true,
         programId,
         goal,
         preferredMoment,
@@ -156,9 +188,15 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
         soundAmbientType: existingProfile?.soundAmbientType || 'birds',
         restDaysUsedWeeks: existingProfile?.restDaysUsedWeeks || [],
         weeklyHabitsDone: existingProfile?.weeklyHabitsDone || [],
+        completedWeeks: existingProfile?.completedWeeks || [],
       };
 
       await createOrUpdateUserProfile(user.uid, payload, !existingProfile);
+      try {
+        sessionStorage.removeItem('sl_signup_draft');
+      } catch {
+        // Ignore
+      }
       setSprouting(true);
       triggerHaptic('success');
 

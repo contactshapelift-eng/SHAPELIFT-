@@ -64,7 +64,8 @@ service cloud.firestore {
           'onboardingCompleted', 'programId', 'goal', 'preferredMoment', 'pace', 'activityLevel',
           'diet', 'allergies', 'reminderTime', 'reminderChannel', 'dataConsentAccepted', 'remindersConsentAccepted',
           'gentleMode', 'gentleModeReason', 'theme', 'soundAmbientEnabled', 'soundAmbientType',
-          'restDaysUsedWeeks', 'weeklyHabitsDone', 'createdAt', 'updatedAt'
+          'restDaysUsedWeeks', 'weeklyHabitsDone', 'country', 'marketingConsent', 'termsAccepted',
+          'completedWeeks', 'createdAt', 'updatedAt'
         ])
         && data.uid == uid
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
@@ -90,6 +91,10 @@ service cloud.firestore {
         && (!('soundAmbientType' in data) || data.soundAmbientType in ['rain', 'wind', 'birds'])
         && (!('restDaysUsedWeeks' in data) || (data.restDaysUsedWeeks is list && data.restDaysUsedWeeks.size() <= 60 && (data.restDaysUsedWeeks.size() == 0 || (data.restDaysUsedWeeks[0] is string && data.restDaysUsedWeeks[0].size() <= 16))))
         && (!('weeklyHabitsDone' in data) || (data.weeklyHabitsDone is list && data.weeklyHabitsDone.size() <= 60 && (data.weeklyHabitsDone.size() == 0 || (data.weeklyHabitsDone[0] is string && data.weeklyHabitsDone[0].size() <= 32))))
+        && (!('country' in data) || (data.country is string && data.country.size() >= 1 && data.country.size() <= 80))
+        && (!('marketingConsent' in data) || data.marketingConsent is bool)
+        && (!('termsAccepted' in data) || data.termsAccepted is bool)
+        && (!('completedWeeks' in data) || (data.completedWeeks is list && data.completedWeeks.size() <= 52 && (data.completedWeeks.size() == 0 || (data.completedWeeks[0] is int && data.completedWeeks[0] >= 1 && data.completedWeeks[0] <= 52))))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -225,8 +230,9 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'title', 'category', 'durationMin', 'servings',
-          'vegetarian', 'express', 'noCook', 'image', 'accentColor',
-          'description', 'ingredients', 'steps', 'kcalEstimate', 'updatedAt'
+          'vegetarian', 'express', 'noCook', 'origin', 'budgetFriendly',
+          'prepTimeMin', 'cookTimeMin', 'allergens', 'storageTip', 'substitutions',
+          'image', 'accentColor', 'description', 'ingredients', 'steps', 'kcalEstimate', 'updatedAt'
         ])
         && data.id == recipeId
         && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
@@ -236,6 +242,13 @@ service cloud.firestore {
         && data.vegetarian is bool
         && data.express is bool
         && data.noCook is bool
+        && (!('origin' in data) || data.origin in ['africaine', 'europeenne', 'internationale'])
+        && (!('budgetFriendly' in data) || data.budgetFriendly is bool)
+        && (!('prepTimeMin' in data) || (data.prepTimeMin is number && data.prepTimeMin >= 0 && data.prepTimeMin <= 240))
+        && (!('cookTimeMin' in data) || (data.cookTimeMin is number && data.cookTimeMin >= 0 && data.cookTimeMin <= 240))
+        && (!('allergens' in data) || (data.allergens is list && data.allergens.size() <= 12))
+        && (!('storageTip' in data) || (data.storageTip is string && data.storageTip.size() <= 300))
+        && (!('substitutions' in data) || (data.substitutions is string && data.substitutions.size() <= 300))
         && data.description is string && data.description.size() <= 500
         && data.ingredients is list && data.ingredients.size() >= 1 && data.ingredients.size() <= 30
         && data.steps is list && data.steps.size() >= 1 && data.steps.size() <= 25
@@ -258,23 +271,30 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidPlanTier(tier) {
+      return tier in ['essentiel', 'transformation', 'premium', 'club'];
+    }
+
     function isValidEntitlement(data) {
       return data.keys().hasAll(['uid', 'program', 'active', 'source', 'grantedAt'])
-        && data.keys().hasOnly(['uid', 'program', 'active', 'source', 'code', 'grantedAt'])
+        && data.keys().hasOnly(['uid', 'program', 'planTier', 'active', 'source', 'code', 'expiresAt', 'grantedAt'])
         && isValidId(data.uid)
         && data.program in ['objectif-forme-30', 'minceur-maison-90']
+        && (!('planTier' in data) || isValidPlanTier(data.planTier))
         && data.active is bool
-        && data.source in ['access_code', 'admin_grant', 'email_grant']
+        && data.source in ['access_code', 'admin_grant', 'email_grant', 'payment_webhook']
         && (!('code' in data) || (data.code is string && data.code.size() >= 4 && data.code.size() <= 64))
+        && (!('expiresAt' in data) || data.expiresAt == null || data.expiresAt is timestamp)
         && data.grantedAt is timestamp;
     }
 
     function isValidAccessCode(data, codeId) {
       return data.keys().hasAll(['code', 'program', 'used', 'createdAt'])
-        && data.keys().hasOnly(['code', 'program', 'used', 'usedBy', 'usedAt', 'expiresAt', 'createdAt'])
+        && data.keys().hasOnly(['code', 'program', 'planTier', 'used', 'usedBy', 'usedAt', 'expiresAt', 'createdAt'])
         && data.code == codeId
         && data.code is string && data.code.size() >= 6 && data.code.size() <= 40 && data.code.matches('^[A-Z0-9\\-]+$')
         && data.program in ['objectif-forme-30', 'minceur-maison-90']
+        && (!('planTier' in data) || isValidPlanTier(data.planTier))
         && data.used is bool
         && (!('usedBy' in data) || data.usedBy == null || isValidId(data.usedBy))
         && (!('usedAt' in data) || data.usedAt == null || data.usedAt is timestamp)
@@ -284,12 +304,29 @@ service cloud.firestore {
 
     function isValidEmailGrant(data) {
       return data.keys().hasAll(['email', 'program', 'active', 'claimed', 'createdAt'])
-        && data.keys().hasOnly(['email', 'program', 'active', 'claimed', 'claimedBy', 'createdAt'])
+        && data.keys().hasOnly(['email', 'program', 'planTier', 'active', 'claimed', 'claimedBy', 'createdAt'])
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
         && data.program in ['objectif-forme-30', 'minceur-maison-90']
+        && (!('planTier' in data) || isValidPlanTier(data.planTier))
         && data.active is bool
         && data.claimed is bool
         && (!('claimedBy' in data) || data.claimedBy == null || isValidId(data.claimedBy))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFoodLog(data, uid, mealId) {
+      return data.keys().hasAll(['id', 'uid', 'dateKey', 'timeLabel', 'mealType', 'title', 'foods', 'families', 'createdAt'])
+        && data.keys().hasOnly(['id', 'uid', 'dateKey', 'timeLabel', 'mealType', 'title', 'foods', 'quantityNote', 'comment', 'families', 'createdAt'])
+        && data.id == mealId
+        && data.uid == uid
+        && isValidDateKey(data.dateKey)
+        && data.timeLabel is string && data.timeLabel.size() <= 8
+        && data.mealType in ['petit-dejeuner', 'dejeuner', 'diner', 'collation', 'boisson']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.foods is string && data.foods.size() >= 1 && data.foods.size() <= 400
+        && (!('quantityNote' in data) || (data.quantityNote is string && data.quantityNote.size() <= 120))
+        && (!('comment' in data) || (data.comment is string && data.comment.size() <= 300))
+        && data.families is list && data.families.size() <= 6
         && data.createdAt is timestamp;
     }
 
@@ -334,7 +371,8 @@ service cloud.firestore {
           'programId', 'goal', 'preferredMoment', 'pace', 'activityLevel', 'diet', 'allergies',
           'reminderTime', 'reminderChannel', 'dataConsentAccepted', 'remindersConsentAccepted',
           'gentleMode', 'gentleModeReason', 'theme', 'soundAmbientEnabled', 'soundAmbientType',
-          'restDaysUsedWeeks', 'weeklyHabitsDone', 'updatedAt'
+          'restDaysUsedWeeks', 'weeklyHabitsDone', 'country', 'marketingConsent', 'termsAccepted',
+          'completedWeeks', 'updatedAt'
         ]);
       allow delete: if isValidId(uid) && isOwner(uid);
 
@@ -492,6 +530,18 @@ service cloud.firestore {
           && incoming().updatedAt == request.time;
         allow delete: if isValidId(uid) && isValidDateKey(dateKey) && isOwner(uid);
       }
+
+      // Private Meal Logs subcollection (Strictly Owner-Only — never readable by Admin)
+      match /meal_logs/{mealId} {
+        allow get: if isValidId(uid) && isValidId(mealId) && isOwner(uid);
+        allow list: if isOwner(uid);
+        allow create: if isVerifiedUser()
+          && isValidId(uid) && isValidId(mealId)
+          && isOwner(uid)
+          && isValidFoodLog(incoming(), uid, mealId)
+          && incoming().createdAt == request.time;
+        allow delete: if isValidId(uid) && isValidId(mealId) && isOwner(uid);
+      }
     }
 
     // Entitlements (deterministic ID: {uid}_{program})
@@ -513,6 +563,7 @@ service cloud.firestore {
             && exists(/databases/$(database)/documents/access_codes/$(incoming().code))
             && get(/databases/$(database)/documents/access_codes/$(incoming().code)).data.used == false
             && get(/databases/$(database)/documents/access_codes/$(incoming().code)).data.program == incoming().program
+            && (!('planTier' in incoming()) || ('planTier' in get(/databases/$(database)/documents/access_codes/$(incoming().code)).data && incoming().planTier == get(/databases/$(database)/documents/access_codes/$(incoming().code)).data.planTier))
             && getAfter(/databases/$(database)/documents/access_codes/$(incoming().code)).data.used == true
             && getAfter(/databases/$(database)/documents/access_codes/$(incoming().code)).data.usedBy == request.auth.uid
           )
@@ -528,6 +579,7 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/email_grants/$(incoming().code)).data.active == true
             && get(/databases/$(database)/documents/email_grants/$(incoming().code)).data.claimed == false
             && get(/databases/$(database)/documents/email_grants/$(incoming().code)).data.program == incoming().program
+            && (!('planTier' in incoming()) || ('planTier' in get(/databases/$(database)/documents/email_grants/$(incoming().code)).data && incoming().planTier == get(/databases/$(database)/documents/email_grants/$(incoming().code)).data.planTier))
             && getAfter(/databases/$(database)/documents/email_grants/$(incoming().code)).data.claimed == true
             && getAfter(/databases/$(database)/documents/email_grants/$(incoming().code)).data.claimedBy == request.auth.uid
           )
@@ -608,6 +660,136 @@ service cloud.firestore {
         && isValidAnalyticsMetric(incoming(), metricId)
         && incoming().createdAt == request.time;
       allow update, delete: if isAdmin();
+    }
+
+    // Public Offers Pricing Configuration (Public read, admin write)
+    match /offers_config/{offerId} {
+      allow get, list: if true;
+      allow create, update: if isAdmin()
+        && isValidPlanTier(offerId)
+        && incoming().keys().hasAll(['id', 'tier', 'name', 'priceEur', 'priceXof', 'durationDays', 'active', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'tier', 'name', 'priceEur', 'priceXof', 'durationDays', 'active', 'updatedAt'])
+        && incoming().id == offerId
+        && isValidPlanTier(incoming().tier)
+        && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 60
+        && incoming().priceEur is number && incoming().priceEur >= 0 && incoming().priceEur <= 10000
+        && incoming().priceXof is number && incoming().priceXof >= 0 && incoming().priceXof <= 10000000
+        && incoming().durationDays is number && incoming().durationDays >= 1 && incoming().durationDays <= 1095
+        && incoming().active is bool
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    // Promotional Coupons (Get by signed-in, list/write by admin only)
+    match /coupons/{code} {
+      allow get: if isValidId(code) && isSignedIn();
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && isValidId(code)
+        && incoming().keys().hasAll(['code', 'discountType', 'discountValue', 'active', 'createdAt'])
+        && incoming().keys().hasOnly(['code', 'discountType', 'discountValue', 'active', 'note', 'createdAt'])
+        && incoming().code == code
+        && incoming().discountType in ['percent', 'fixed_eur']
+        && incoming().discountValue is number && incoming().discountValue >= 1 && incoming().discountValue <= 1000
+        && incoming().active is bool
+        && (!('note' in incoming()) || (incoming().note is string && incoming().note.size() <= 120))
+        && incoming().createdAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    // Community Posts with nested comments and per-user reactions
+    match /community_posts/{postId} {
+      allow get, list: if isSignedIn();
+      allow create: if isVerifiedUser()
+        && isValidId(postId)
+        && incoming().keys().hasAll(['id', 'groupId', 'authorUid', 'authorName', 'content', 'hidden', 'createdAt'])
+        && incoming().keys().hasOnly(['id', 'groupId', 'authorUid', 'authorName', 'content', 'hidden', 'createdAt'])
+        && incoming().id == postId
+        && incoming().groupId in ['generale', 'debutantes', 'alimentation', 'activite', 'organisation', 'defis', 'premium']
+        && incoming().authorUid == request.auth.uid
+        && incoming().authorName is string && incoming().authorName.size() >= 1 && incoming().authorName.size() <= 80
+        && incoming().content is string && incoming().content.size() >= 1 && incoming().content.size() <= 1200
+        && incoming().hidden == false
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin();
+      allow delete: if isAdmin() || (isSignedIn() && existing().authorUid == request.auth.uid);
+
+      match /comments/{commentId} {
+        allow get, list: if isSignedIn();
+        allow create: if isVerifiedUser()
+          && isValidId(commentId)
+          && incoming().keys().hasAll(['id', 'postId', 'authorUid', 'authorName', 'content', 'createdAt'])
+          && incoming().keys().hasOnly(['id', 'postId', 'authorUid', 'authorName', 'content', 'createdAt'])
+          && incoming().id == commentId
+          && incoming().postId == postId
+          && incoming().authorUid == request.auth.uid
+          && incoming().authorName is string && incoming().authorName.size() >= 1 && incoming().authorName.size() <= 80
+          && incoming().content is string && incoming().content.size() >= 1 && incoming().content.size() <= 600
+          && incoming().createdAt == request.time;
+        allow delete: if isAdmin() || (isSignedIn() && existing().authorUid == request.auth.uid);
+      }
+
+      match /reactions/{reactorUid} {
+        allow get, list: if isSignedIn();
+        allow create, update: if isVerifiedUser()
+          && isOwner(reactorUid)
+          && incoming().keys().hasAll(['uid', 'type', 'createdAt'])
+          && incoming().keys().hasOnly(['uid', 'type', 'createdAt'])
+          && incoming().uid == request.auth.uid
+          && incoming().type in ['soutien', 'bravo', 'inspiration']
+          && incoming().createdAt == request.time;
+        allow delete: if isVerifiedUser() && isOwner(reactorUid);
+      }
+    }
+
+    // Community Moderation Reports (Create by verified user, manage by admin only)
+    match /community_reports/{reportId} {
+      allow get, list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(reportId)
+        && incoming().keys().hasAll(['id', 'postId', 'postExcerpt', 'reporterUid', 'reason', 'status', 'createdAt'])
+        && incoming().keys().hasOnly(['id', 'postId', 'postExcerpt', 'reporterUid', 'reason', 'status', 'createdAt'])
+        && incoming().id == reportId
+        && isValidId(incoming().postId)
+        && incoming().postExcerpt is string && incoming().postExcerpt.size() <= 200
+        && incoming().reporterUid == request.auth.uid
+        && incoming().reason is string && incoming().reason.size() >= 2 && incoming().reason.size() <= 200
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+        && incoming().status in ['open', 'resolved', 'dismissed'];
+      allow delete: if isAdmin();
+    }
+
+    // Premium Individual Appointments (Owner client + Admin only)
+    match /premium_appointments/{apptId} {
+      allow get: if isValidId(apptId) && isSignedIn() && (existing().clientUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.clientUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(apptId)
+        && incoming().keys().hasAll(['id', 'clientUid', 'clientName', 'clientEmail', 'specialty', 'preferredDate', 'preferredSlot', 'status', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'clientUid', 'clientName', 'clientEmail', 'specialty', 'preferredDate', 'preferredSlot', 'clientNote', 'status', 'createdAt', 'updatedAt'])
+        && incoming().id == apptId
+        && incoming().clientUid == request.auth.uid
+        && incoming().clientName is string && incoming().clientName.size() >= 1 && incoming().clientName.size() <= 80
+        && incoming().clientEmail is string && incoming().clientEmail.size() <= 200
+        && incoming().specialty in ['Bilan initial', 'Nutrition & habitudes', 'Activité physique', 'Bilan final & continuité']
+        && isValidDateKey(incoming().preferredDate)
+        && incoming().preferredSlot is string && incoming().preferredSlot.size() >= 3 && incoming().preferredSlot.size() <= 40
+        && (!('clientNote' in incoming()) || (incoming().clientNote is string && incoming().clientNote.size() <= 600))
+        && incoming().status == 'requested'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        || (
+          isVerifiedUser()
+          && existing().clientUid == request.auth.uid
+          && incoming().status == 'cancelled'
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        );
+      allow delete: if isAdmin();
     }
   }
 }

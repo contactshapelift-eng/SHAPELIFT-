@@ -5,8 +5,11 @@ import {
   BellOff,
   CalendarPlus,
   Download,
+  FileText,
+  Globe,
   HeartHandshake,
   KeyRound,
+  Lock,
   LogOut,
   Mail,
   Moon,
@@ -25,12 +28,14 @@ import {
 import { HEALTH_NOTICE_TEXT, PROGRAM_META } from '../data/demoPrograms';
 import {
   Entitlement,
+  LegalDocId,
   ProgramBundle,
   ProgramId,
   Recipe,
   ThemePreference,
   UserProfile,
 } from '../types/app';
+import { UserPermissions } from '../lib/permissions';
 import { PWAInstallButton } from './PWAInstallButton';
 import { useTheme } from './ThemeProvider';
 import { triggerHaptic } from '../lib/haptics';
@@ -51,9 +56,12 @@ interface ProfileAndPrivacyViewProps {
   programBundle: ProgramBundle;
   recipes: Recipe[];
   isAdmin: boolean;
+  permissions?: UserPermissions;
   onUpdateProfile: (next: Partial<UserProfile>) => Promise<void>;
   onRefreshEntitlements: () => Promise<void>;
   onOpenPrivacy: () => void;
+  onOpenLegal?: (doc: LegalDocId) => void;
+  onVisitPublicSite?: () => void;
   onOpenAdmin: () => void;
   onReplayOnboarding: () => void;
 }
@@ -65,9 +73,12 @@ export const ProfileAndPrivacyView: React.FC<ProfileAndPrivacyViewProps> = ({
   programBundle,
   recipes,
   isAdmin,
+  permissions,
   onUpdateProfile,
   onRefreshEntitlements,
   onOpenPrivacy,
+  onOpenLegal,
+  onVisitPublicSite,
   onOpenAdmin,
   onReplayOnboarding,
 }) => {
@@ -225,7 +236,8 @@ export const ProfileAndPrivacyView: React.FC<ProfileAndPrivacyViewProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-xs font-medium text-[#1B6849] dark:text-[#E8774E]">
-            Espace personnel · Coach & Réglages
+            Espace personnel · {permissions ? permissions.tierLabel : 'Coach & Réglages'}
+            {profile.country ? ` · ${profile.country}` : ''}
           </p>
           <h1 className="mt-0.5 text-2xl sm:text-3xl font-semibold tracking-tight">
             {profile.displayName}
@@ -284,12 +296,33 @@ export const ProfileAndPrivacyView: React.FC<ProfileAndPrivacyViewProps> = ({
       </div>
 
       {moiTab === 'coach' ? (
-        <CoachShapeliftPanel
-          user={user}
-          profile={profile}
-          programBundle={programBundle}
-          recipes={recipes}
-        />
+        permissions && !permissions.canAccessCoachAI ? (
+          <section className="rounded-3xl bg-white dark:bg-[#0C291C] border border-[#07452C]/12 dark:border-[#E4F0E4]/12 p-7 sm:p-9 space-y-4 text-center">
+            <div className="h-11 w-11 rounded-2xl bg-[#E4F0E4] dark:bg-[#1B6849]/35 text-[#E8774E] flex items-center justify-center mx-auto">
+              <Lock className="w-5 h-5" />
+            </div>
+            <h2 className="text-xl font-semibold">Coach Shapelift inclus dès l’offre Transformation</h2>
+            <p className="text-sm text-[#07452C]/75 dark:text-[#E4F0E4]/80 max-w-md mx-auto leading-relaxed">
+              Ton offre actuelle ({permissions.tierLabel}) n’inclut pas l’assistant IA éducatif. Passe à Transformation, Premium ou Shapelift Club pour poser jusqu’à 15 questions par jour sur tes habitudes, recettes et repas.
+            </p>
+            {onVisitPublicSite && (
+              <button
+                type="button"
+                onClick={onVisitPublicSite}
+                className="min-h-[44px] rounded-2xl bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] px-5 text-xs font-medium"
+              >
+                Découvrir les offres
+              </button>
+            )}
+          </section>
+        ) : (
+          <CoachShapeliftPanel
+            user={user}
+            profile={profile}
+            programBundle={programBundle}
+            recipes={recipes}
+          />
+        )
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           {/* Preferences & Reminders */}
@@ -538,6 +571,28 @@ export const ProfileAndPrivacyView: React.FC<ProfileAndPrivacyViewProps> = ({
                 <span>Lire la page Vie privée & données collectées</span>
                 <ShieldCheck className="w-4 h-4" />
               </button>
+
+              {onOpenLegal && (
+                <button
+                  type="button"
+                  onClick={() => onOpenLegal('mentions')}
+                  className="w-full min-h-[44px] rounded-2xl border border-[#07452C]/15 dark:border-[#E4F0E4]/15 px-4 text-xs font-medium flex items-center justify-between hover:bg-[#E4F0E4]/40"
+                >
+                  <span>Mentions légales, CGV, CGU & Santé</span>
+                  <FileText className="w-4 h-4" />
+                </button>
+              )}
+
+              {onVisitPublicSite && (
+                <button
+                  type="button"
+                  onClick={onVisitPublicSite}
+                  className="w-full min-h-[44px] rounded-2xl border border-[#07452C]/15 dark:border-[#E4F0E4]/15 px-4 text-xs font-medium flex items-center justify-between hover:bg-[#E4F0E4]/40"
+                >
+                  <span>Revoir le site public & les offres</span>
+                  <Globe className="w-4 h-4" />
+                </button>
+              )}
 
               <button
                 type="button"

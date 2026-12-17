@@ -5,21 +5,29 @@ import {
   BarChart3,
   BookOpen,
   CalendarCheck2,
+  Crown,
   Leaf,
+  Library,
+  MoreHorizontal,
   RefreshCw,
   Sprout,
   User as UserIcon,
+  Users,
+  X,
 } from 'lucide-react';
 import { auth, isOfflineError, testFirestoreConnection } from './lib/firebase';
 import {
   claimPendingEmailGrants,
   createOrUpdateUserProfile,
+  deleteFoodLog,
   deleteJournalEntry,
   fetchFavoriteRecipes,
+  fetchFoodLogs,
   fetchJournalEntries,
   fetchMealPlanWeek,
   fetchMergedRecipesOnce,
   fetchProgramBundleOnce,
+  fetchPublicOffers,
   fetchRecentCheckins,
   fetchShoppingListWeek,
   fetchUserEntitlements,
@@ -29,6 +37,7 @@ import {
   getIsoWeekKey,
   getTodayDateKey,
   recordAnalyticsMetric,
+  saveFoodLog,
   saveJournalEntry,
   saveMealPlanWeek,
   saveShoppingListWeek,
@@ -45,16 +54,23 @@ import {
   getOfflineQueue,
 } from './lib/offlineSync';
 import { sendDeviceReminderNotification } from './lib/reminders';
+import { computeUserPermissions } from './lib/permissions';
 import { DEMO_PROGRAMS } from './data/demoPrograms';
 import { RECIPES_CATALOG } from './data/recipesData';
+import { DEFAULT_OFFERS } from './data/saasCatalog';
 import {
   AmbientSoundType,
+  CurrencyCode,
   DailyCheckin,
   Entitlement,
+  FoodLogEntry,
   JournalEntry,
+  LegalDocId,
   MealPlanWeek,
+  OfferPlan,
   ProgramBundle,
   ProgramId,
+  PublicPageId,
   Recipe,
   ShoppingListWeek,
   TabId,
@@ -65,6 +81,7 @@ import {
 } from './types/app';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ThemeProvider, useTheme } from './components/ThemeProvider';
+import { PublicSite } from './components/PublicSite';
 import { AuthGate } from './components/AuthGate';
 import { AccessUnlockView } from './components/AccessUnlockView';
 import { OnboardingFlow } from './components/OnboardingFlow';
@@ -73,15 +90,89 @@ import { TodayView } from './components/TodayView';
 import { GuidedWorkoutModal } from './components/GuidedWorkoutModal';
 import { RecipesView } from './components/RecipesView';
 import { TrackingView } from './components/TrackingView';
+import { CommunityView } from './components/CommunityView';
+import { LibraryView } from './components/LibraryView';
+import { PremiumSpaceView } from './components/PremiumSpaceView';
 import { ProfileAndPrivacyView } from './components/ProfileAndPrivacyView';
 import { AdminPanelModal } from './components/AdminPanelModal';
 import { PrivacyModal } from './components/PrivacyModal';
+import { LegalModal } from './components/LegalModal';
 import { OfflineBanner } from './components/OfflineBanner';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { triggerHaptic } from './lib/haptics';
 
+const PUBLIC_PAGE_PATHS: Record<PublicPageId, string> = {
+  accueil: '/',
+  methode: '/methode',
+  programmes: '/programmes',
+  application: '/application',
+  blog: '/blog',
+  communaute: '/communaute',
+};
+
+const PUBLIC_PAGE_TITLES: Record<PublicPageId, string> = {
+  accueil: 'SHAPELIFT — Retrouvez votre silhouette, votre énergie et votre confiance',
+  methode: 'La Méthode en 8 piliers — SHAPELIFT',
+  programmes: 'Programmes & Offres — SHAPELIFT',
+  application: 'L’Application SHAPELIFT — Mon Jardin',
+  blog: 'Blog & Conseils — SHAPELIFT',
+  communaute: 'Communauté bienveillante — SHAPELIFT',
+};
+
+const TAB_TITLES: Record<TabId, string> = {
+  jardin: 'Mon Jardin — SHAPELIFT',
+  aujourdhui: 'Aujourd’hui — SHAPELIFT',
+  recettes: 'Alimentation & Recettes — SHAPELIFT',
+  suivi: 'Suivi & Journal — SHAPELIFT',
+  communaute: 'Communauté — SHAPELIFT',
+  bibliotheque: 'Bibliothèque — SHAPELIFT',
+  premium: 'Espace Premium — SHAPELIFT',
+  moi: 'Mon profil & Coach — SHAPELIFT',
+};
+
+const MORE_TAB_IDS: TabId[] = ['communaute', 'bibliotheque', 'premium', 'moi'];
+
+function parsePathname(pathname: string): {
+  publicPage: PublicPageId;
+  isAuth: boolean;
+  authAction: 'signin' | 'signup';
+  isAdminPath: boolean;
+} {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean.startsWith('/admin')) {
+    return { publicPage: 'accueil', isAuth: true, authAction: 'signin', isAdminPath: true };
+  }
+  if (clean === '/connexion') {
+    return { publicPage: 'accueil', isAuth: true, authAction: 'signin', isAdminPath: false };
+  }
+  if (clean === '/inscription') {
+    return { publicPage: 'accueil', isAuth: true, authAction: 'signup', isAdminPath: false };
+  }
+  const matched = (Object.keys(PUBLIC_PAGE_PATHS) as PublicPageId[]).find(
+    (key) => PUBLIC_PAGE_PATHS[key] === clean
+  );
+  return {
+    publicPage: matched || 'accueil',
+    isAuth: false,
+    authAction: 'signin',
+    isAdminPath: false,
+  };
+}
+
+function readInitialCurrency(): CurrencyCode {
+  try {
+    const saved = localStorage.getItem('sl_currency');
+    if (saved === 'XOF' || saved === 'EUR') return saved;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'EUR';
+}
+
 function MainApp() {
   const { setPreference } = useTheme();
+  const initialRoute = useMemo(() => parsePathname(window.location.pathname), []);
+
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [loadingData, setLoadingData] = useState(false);
@@ -90,19 +181,36 @@ function MainApp() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [entitlements, setEntitlements] = useState<Entitlement[]>([]);
+  const [offers, setOffers] = useState<OfferPlan[]>(DEFAULT_OFFERS);
   const [programBundle, setProgramBundle] = useState<ProgramBundle>(
     DEMO_PROGRAMS['objectif-forme-30']
   );
   const [recipes, setRecipes] = useState<Recipe[]>(RECIPES_CATALOG);
   const [recentCheckins, setRecentCheckins] = useState<DailyCheckin[]>([]);
 
-  // Turn 3 Action Modules State
+  // Public site, routing & legal modal state
+  const [publicPage, setPublicPage] = useState<PublicPageId>(initialRoute.publicPage);
+  const [showAuth, setShowAuth] = useState<boolean>(initialRoute.isAuth);
+  const [authInitialAction, setAuthInitialAction] = useState<'signin' | 'signup'>(
+    initialRoute.authAction
+  );
+  const [selectedOfferName, setSelectedOfferName] = useState<string | undefined>(undefined);
+  const [currency, setCurrency] = useState<CurrencyCode>(readInitialCurrency);
+  const [showPublicWhileSignedIn, setShowPublicWhileSignedIn] = useState(false);
+  const [legalModal, setLegalModal] = useState<{ open: boolean; doc: LegalDocId }>({
+    open: false,
+    doc: 'mentions',
+  });
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+
+  // Action & SaaS Modules State
   const [workoutLogs, setWorkoutLogs] = useState<WorkoutLog[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [mealPlan, setMealPlan] = useState<MealPlanWeek | null>(null);
   const [shoppingList, setShoppingList] = useState<ShoppingListWeek | null>(null);
   const [weeklyReviews, setWeeklyReviews] = useState<WeeklyReview[]>([]);
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
+  const [foodLogs, setFoodLogs] = useState<FoodLogEntry[]>([]);
   const [activeWorkoutCircuit, setActiveWorkoutCircuit] = useState<WorkoutCircuit | null>(null);
 
   const [activeTab, setActiveTab] = useState<TabId>('jardin');
@@ -113,9 +221,88 @@ function MainApp() {
   const [syncingOffline, setSyncingOffline] = useState(false);
   const [justSyncedCount, setJustSyncedCount] = useState(0);
 
+  const permissions = useMemo(
+    () => computeUserPermissions(entitlements, isAdmin, profile?.role),
+    [entitlements, isAdmin, profile?.role]
+  );
+
+  // Load public catalog offers once on mount
+  useEffect(() => {
+    let active = true;
+    void fetchPublicOffers()
+      .then((list) => {
+        if (active && list.length > 0) setOffers(list);
+      })
+      .catch(() => {
+        // Keep DEFAULT_OFFERS fallback
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleCurrencyChange = useCallback((next: CurrencyCode) => {
+    setCurrency(next);
+    try {
+      localStorage.setItem('sl_currency', next);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const openLegalModal = useCallback((doc: LegalDocId) => {
+    setLegalModal({ open: true, doc });
+  }, []);
+
+  const closeLegalModal = useCallback(() => {
+    setLegalModal((prev) => ({ ...prev, open: false }));
+  }, []);
+
+  const navigatePublicPage = useCallback((page: PublicPageId) => {
+    setPublicPage(page);
+    setShowAuth(false);
+    const targetPath = PUBLIC_PAGE_PATHS[page];
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState(null, '', targetPath);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const openAuthView = useCallback((action: 'signin' | 'signup', offerName?: string) => {
+    setAuthInitialAction(action);
+    setSelectedOfferName(offerName);
+    setShowAuth(true);
+    const targetPath = action === 'signup' ? '/inscription' : '/connexion';
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState(null, '', targetPath);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const openPublicFromApp = useCallback((page: PublicPageId = 'accueil') => {
+    setPublicPage(page);
+    setShowPublicWhileSignedIn(true);
+    setMobileMoreOpen(false);
+    const targetPath = PUBLIC_PAGE_PATHS[page];
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState(null, '', targetPath);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const enterAppFromPublic = useCallback(() => {
+    setShowPublicWhileSignedIn(false);
+    setShowAuth(false);
+    if (window.location.pathname !== '/' && !window.location.pathname.startsWith('/admin')) {
+      window.history.pushState(null, '', '/');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
   const openAdminRoute = useCallback(() => {
     if (!isAdmin) return;
     setAdminDeniedNotice(false);
+    setShowPublicWhileSignedIn(false);
     setAdminOpen(true);
     if (!window.location.pathname.startsWith('/admin')) {
       window.history.pushState(null, '', '/admin');
@@ -129,11 +316,13 @@ function MainApp() {
     }
   }, []);
 
+  // Sync /admin URL route with auth status
   useEffect(() => {
     if (window.location.pathname.startsWith('/admin')) {
       if (isAdmin) {
         setAdminOpen(true);
         setAdminDeniedNotice(false);
+        setShowPublicWhileSignedIn(false);
       } else if (authReady && !loadingData && user) {
         setAdminDeniedNotice(true);
         window.history.replaceState(null, '', '/');
@@ -141,27 +330,76 @@ function MainApp() {
     }
   }, [isAdmin, authReady, loadingData, user]);
 
+  // Browser back/forward navigation
   useEffect(() => {
     const onPopState = () => {
-      if (window.location.pathname.startsWith('/admin') && isAdmin) {
-        setAdminOpen(true);
+      const parsed = parsePathname(window.location.pathname);
+      if (parsed.isAdminPath) {
+        if (isAdmin) {
+          setAdminOpen(true);
+          setShowPublicWhileSignedIn(false);
+        } else if (!user) {
+          setShowAuth(true);
+          setAuthInitialAction('signin');
+        }
+        return;
+      }
+      setAdminOpen(false);
+      if (!user) {
+        setPublicPage(parsed.publicPage);
+        setShowAuth(parsed.isAuth);
+        if (parsed.isAuth) setAuthInitialAction(parsed.authAction);
+      } else if (window.location.pathname !== '/' && !parsed.isAuth) {
+        setPublicPage(parsed.publicPage);
+        setShowPublicWhileSignedIn(true);
       } else {
-        setAdminOpen(false);
+        setShowPublicWhileSignedIn(false);
       }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [isAdmin]);
+  }, [isAdmin, user]);
+
+  // Close mobile "Plus" sheet on Escape
+  useEffect(() => {
+    if (!mobileMoreOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMoreOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMoreOpen]);
+
+  // Dynamic document title
+  useEffect(() => {
+    if (adminOpen) {
+      document.title = 'Administration — SHAPELIFT';
+      return;
+    }
+    if (!user || showPublicWhileSignedIn) {
+      if (!user && showAuth) {
+        document.title =
+          authInitialAction === 'signup'
+            ? 'Créer un compte — SHAPELIFT'
+            : 'Connexion — SHAPELIFT';
+      } else {
+        document.title = PUBLIC_PAGE_TITLES[publicPage];
+      }
+      return;
+    }
+    document.title = TAB_TITLES[activeTab] || 'SHAPELIFT — Mon Jardin';
+  }, [adminOpen, user, showPublicWhileSignedIn, showAuth, authInitialAction, publicPage, activeTab]);
 
   const loadModuleCollections = useCallback(async (uid: string) => {
     const weekKey = getIsoWeekKey();
-    const [wLogs, favs, mPlan, sList, wReviews, jEntries] = await Promise.all([
+    const [wLogs, favs, mPlan, sList, wReviews, jEntries, fLogs] = await Promise.all([
       fetchWorkoutLogs(uid),
       fetchFavoriteRecipes(uid),
       fetchMealPlanWeek(uid, weekKey),
       fetchShoppingListWeek(uid, weekKey),
       fetchWeeklyReviews(uid),
       fetchJournalEntries(uid),
+      fetchFoodLogs(uid),
     ]);
     setWorkoutLogs(wLogs);
     setFavoriteIds(favs);
@@ -169,6 +407,7 @@ function MainApp() {
     setShoppingList(sList);
     setWeeklyReviews(wReviews);
     setJournalEntries(jEntries);
+    setFoodLogs(fLogs);
   }, []);
 
   const loadUserWorkspace = useCallback(
@@ -251,6 +490,13 @@ function MainApp() {
       setUser(nextUser);
       setAuthReady(true);
       if (nextUser) {
+        setShowAuth(false);
+        if (
+          window.location.pathname === '/connexion' ||
+          window.location.pathname === '/inscription'
+        ) {
+          window.history.replaceState(null, '', '/');
+        }
         void loadUserWorkspace(nextUser);
       } else {
         setProfile(null);
@@ -262,7 +508,11 @@ function MainApp() {
         setShoppingList(null);
         setWeeklyReviews([]);
         setJournalEntries([]);
+        setFoodLogs([]);
         setIsAdmin(false);
+        setAdminOpen(false);
+        setShowPublicWhileSignedIn(false);
+        setMobileMoreOpen(false);
       }
     });
     return () => unsub();
@@ -321,7 +571,6 @@ function MainApp() {
 
       const currentMinutes = now.getHours() * 60 + now.getMinutes();
       const targetMinutes = targetH * 60 + targetM;
-      // Trigger within a 10-minute window after scheduled time, once per day
       if (currentMinutes < targetMinutes || currentMinutes > targetMinutes + 10) return;
 
       const dateKey = getTodayDateKey();
@@ -386,6 +635,11 @@ function MainApp() {
     setRecipes(freshRecipes);
   }, [profile?.programId, programBundle.programId]);
 
+  const handleOffersChanged = useCallback(async () => {
+    const freshOffers = await fetchPublicOffers();
+    if (freshOffers.length > 0) setOffers(freshOffers);
+  }, []);
+
   const todayKey = getTodayDateKey();
   const todayCheckin = useMemo<DailyCheckin>(() => {
     const found = recentCheckins.find((c) => c.dateKey === todayKey);
@@ -402,6 +656,19 @@ function MainApp() {
       restingDay: false,
     };
   }, [recentCheckins, todayKey, user?.uid]);
+
+  const presenceDays = useMemo(() => {
+    const count = recentCheckins.filter(
+      (c) =>
+        c.dayStarted ||
+        c.mealsDone ||
+        c.movementDone ||
+        c.waterDone ||
+        c.sleepDone ||
+        c.restingDay
+    ).length;
+    return Math.max(1, count);
+  }, [recentCheckins]);
 
   const handleUpdateCheckin = async (next: DailyCheckin) => {
     if (!user) return;
@@ -532,7 +799,14 @@ function MainApp() {
     await handleUpdateProfile({ weeklyHabitsDone: next });
   };
 
-  // --- Turn 3 Handlers ---
+  const handleToggleCompletedWeek = async (week: number) => {
+    if (!profile) return;
+    const current = profile.completedWeeks || [];
+    const next = current.includes(week)
+      ? current.filter((w) => w !== week)
+      : [...current, week].sort((a, b) => a - b);
+    await handleUpdateProfile({ completedWeeks: next });
+  };
 
   const handleCompleteWorkout = async (entry: Omit<WorkoutLog, 'uid' | 'createdAt'>) => {
     if (!user) return;
@@ -544,7 +818,6 @@ function MainApp() {
       'workout_completed',
       profile?.programId || programBundle.programId
     );
-    // Also mark movementDone on today's checkin to bloom the garden flower
     if (!todayCheckin.movementDone) {
       await handleUpdateCheckin({ ...todayCheckin, movementDone: true });
     }
@@ -673,21 +946,86 @@ function MainApp() {
     await deleteJournalEntry(user.uid, entryId);
   };
 
+  const handleAddFoodLog = async (entry: Omit<FoodLogEntry, 'id' | 'uid' | 'createdAt'>) => {
+    if (!user) return;
+    const saved = await saveFoodLog(user.uid, entry);
+    const next = [saved, ...foodLogs].slice(0, 80);
+    setFoodLogs(next);
+    setCachedModuleData(user.uid, 'meal_logs', next);
+  };
+
+  const handleDeleteFoodLog = async (id: string) => {
+    if (!user) return;
+    const next = foodLogs.filter((item) => item.id !== id);
+    setFoodLogs(next);
+    setCachedModuleData(user.uid, 'meal_logs', next);
+    await deleteFoodLog(user.uid, id);
+  };
+
   if (!authReady || (user && loadingData && !profile && entitlements.length === 0)) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-[#FBFCF6] dark:bg-[#061810] text-[#07452C] dark:text-[#F4F7F2] gap-3">
         <div className="h-12 w-12 rounded-2xl bg-[#E4F0E4] dark:bg-[#0C291C] flex items-center justify-center animate-pulse">
           <Leaf className="w-6 h-6 text-[#1B6849] dark:text-[#E8774E]" />
         </div>
-        <p className="text-sm font-medium opacity-75">Ouverture de ton jardin…</p>
+        <p className="text-sm font-medium opacity-75">Ouverture de SHAPELIFT…</p>
       </div>
     );
   }
 
+  // Signed-out public site or auth view
   if (!user) {
     return (
       <>
-        <AuthGate onOpenPrivacy={() => setPrivacyOpen(true)} />
+        {showAuth ? (
+          <AuthGate
+            onOpenPrivacy={() => setPrivacyOpen(true)}
+            onOpenLegal={openLegalModal}
+            onBackToSite={() => navigatePublicPage(publicPage)}
+            initialAction={authInitialAction}
+            selectedOfferName={selectedOfferName}
+          />
+        ) : (
+          <PublicSite
+            activePage={publicPage}
+            offers={offers}
+            currency={currency}
+            onCurrencyChange={handleCurrencyChange}
+            onNavigatePage={navigatePublicPage}
+            onOpenAuth={openAuthView}
+            onOpenLegal={openLegalModal}
+          />
+        )}
+        <LegalModal
+          open={legalModal.open}
+          initialDoc={legalModal.doc}
+          onClose={closeLegalModal}
+        />
+        <PrivacyModal open={privacyOpen} onClose={() => setPrivacyOpen(false)} />
+      </>
+    );
+  }
+
+  // Signed-in user visiting the public site / offers catalog
+  if (showPublicWhileSignedIn) {
+    return (
+      <>
+        <PublicSite
+          activePage={publicPage}
+          offers={offers}
+          currency={currency}
+          onCurrencyChange={handleCurrencyChange}
+          onNavigatePage={navigatePublicPage}
+          onOpenAuth={() => enterAppFromPublic()}
+          onOpenLegal={openLegalModal}
+          isSignedIn
+          onEnterApp={enterAppFromPublic}
+        />
+        <LegalModal
+          open={legalModal.open}
+          initialDoc={legalModal.doc}
+          onClose={closeLegalModal}
+        />
         <PrivacyModal open={privacyOpen} onClose={() => setPrivacyOpen(false)} />
       </>
     );
@@ -725,11 +1063,14 @@ function MainApp() {
         <AccessUnlockView
           user={user}
           isAdmin={isAdmin}
+          offers={offers}
           onUnlocked={async () => {
             await refreshEntitlements();
           }}
           onOpenAdmin={openAdminRoute}
           onOpenPrivacy={() => setPrivacyOpen(true)}
+          onOpenLegal={openLegalModal}
+          onBackToSite={() => openPublicFromApp('programmes')}
         />
         <AdminPanelModal
           open={adminOpen}
@@ -738,6 +1079,12 @@ function MainApp() {
           onClose={closeAdminRoute}
           onRefreshEntitlements={refreshEntitlements}
           onContentChanged={handleContentChanged}
+          onOffersChanged={handleOffersChanged}
+        />
+        <LegalModal
+          open={legalModal.open}
+          initialDoc={legalModal.doc}
+          onClose={closeLegalModal}
         />
         <PrivacyModal open={privacyOpen} onClose={() => setPrivacyOpen(false)} />
       </>
@@ -760,13 +1107,59 @@ function MainApp() {
     );
   }
 
-  const navItems: { id: TabId; label: string; Icon: React.ElementType }[] = [
-    { id: 'jardin', label: 'Jardin', Icon: Sprout },
+  const desktopNavItems: { id: TabId; label: string; Icon: React.ElementType }[] = [
+    { id: 'jardin', label: 'Mon Jardin', Icon: Sprout },
     { id: 'aujourdhui', label: 'Aujourd’hui', Icon: CalendarCheck2 },
-    { id: 'recettes', label: 'Recettes', Icon: BookOpen },
+    { id: 'recettes', label: 'Alimentation', Icon: BookOpen },
     { id: 'suivi', label: 'Suivi', Icon: BarChart3 },
+    { id: 'communaute', label: 'Communauté', Icon: Users },
+    { id: 'bibliotheque', label: 'Bibliothèque', Icon: Library },
+    { id: 'premium', label: 'Premium', Icon: Crown },
     { id: 'moi', label: 'Moi', Icon: UserIcon },
   ];
+
+  const mobilePrimaryItems: { id: TabId; label: string; Icon: React.ElementType }[] = [
+    { id: 'jardin', label: 'Jardin', Icon: Sprout },
+    { id: 'aujourdhui', label: 'Aujourd’hui', Icon: CalendarCheck2 },
+    { id: 'recettes', label: 'Cuisine', Icon: BookOpen },
+    { id: 'suivi', label: 'Suivi', Icon: BarChart3 },
+  ];
+
+  const mobileMoreItems: { id: TabId; label: string; subtitle: string; Icon: React.ElementType }[] = [
+    {
+      id: 'communaute',
+      label: 'Communauté',
+      subtitle: 'Groupes d’entraide et échanges bienveillants',
+      Icon: Users,
+    },
+    {
+      id: 'bibliotheque',
+      label: 'Bibliothèque',
+      subtitle: 'Guides pratiques, fiches PDF et bonus vidéos',
+      Icon: Library,
+    },
+    {
+      id: 'premium',
+      label: 'Espace Premium',
+      subtitle: 'Bilans individuels et rendez-vous spécialistes',
+      Icon: Crown,
+    },
+    {
+      id: 'moi',
+      label: 'Moi & Coach',
+      subtitle: 'Profil, Coach Shapelift, rappels et vie privée',
+      Icon: UserIcon,
+    },
+  ];
+
+  const isMoreTabActive = MORE_TAB_IDS.includes(activeTab);
+
+  const selectTab = (id: TabId) => {
+    triggerHaptic('soft');
+    setActiveTab(id);
+    setMobileMoreOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   return (
     <div className="min-h-screen bg-[#FBFCF6] dark:bg-[#061810] text-[#07452C] dark:text-[#F4F7F2] flex flex-col lg:flex-row">
@@ -778,45 +1171,44 @@ function MainApp() {
       </a>
 
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-[#07452C]/10 dark:border-[#E4F0E4]/10 bg-white/75 dark:bg-[#0C291C]/65 backdrop-blur-md p-5 justify-between">
-        <div className="space-y-8">
+      <aside className="no-print hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-[#07452C]/10 dark:border-[#E4F0E4]/10 bg-white/80 dark:bg-[#0C291C]/70 backdrop-blur-md p-5 justify-between overflow-y-auto">
+        <div className="space-y-7">
           <div className="flex items-center gap-2.5 px-2">
-            <span className="h-10 w-10 rounded-2xl bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] flex items-center justify-center">
+            <span className="h-10 w-10 rounded-2xl bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] flex items-center justify-center shrink-0">
               <Leaf className="w-5 h-5" />
             </span>
-            <div>
+            <div className="min-w-0">
               <div className="font-display font-semibold text-base leading-tight">SHAPELIFT</div>
-              <div className="text-xs text-[#07452C]/65 dark:text-[#E4F0E4]/65">Mon Jardin</div>
+              <div className="text-xs text-[#07452C]/65 dark:text-[#E4F0E4]/65 truncate">
+                {permissions.tierLabel}
+              </div>
             </div>
           </div>
 
-          <nav aria-label="Navigation principale" className="space-y-1.5">
-            {navItems.map(({ id, label, Icon }) => {
+          <nav aria-label="Navigation principale" className="space-y-1">
+            {desktopNavItems.map(({ id, label, Icon }) => {
               const active = activeTab === id;
               return (
                 <button
                   key={id}
                   type="button"
                   aria-current={active ? 'page' : undefined}
-                  onClick={() => {
-                    triggerHaptic('soft');
-                    setActiveTab(id);
-                  }}
-                  className={`w-full min-h-[46px] rounded-2xl px-4 text-sm font-medium flex items-center gap-3 transition-colors ${
+                  onClick={() => selectTab(id)}
+                  className={`w-full min-h-[44px] rounded-2xl px-4 text-sm font-medium flex items-center gap-3 transition-colors ${
                     active
                       ? 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] shadow-sm'
                       : 'text-[#07452C]/75 dark:text-[#E4F0E4]/75 hover:bg-[#E4F0E4]/55 dark:hover:bg-[#1B6849]/30'
                   }`}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
-                  <span>{label}</span>
+                  <span className="truncate">{label}</span>
                 </button>
               );
             })}
           </nav>
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-3 pt-4">
           <PWAInstallButton variant="compact" />
           <p className="px-2 text-xs text-[#07452C]/60 dark:text-[#E4F0E4]/60">
             À ton rythme, pas à pas.
@@ -825,9 +1217,13 @@ function MainApp() {
       </aside>
 
       {/* Main Content Area */}
-      <main id="main-content" tabIndex={-1} className="flex-1 lg:pl-64 pb-24 lg:pb-12 focus:outline-none">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 lg:pl-64 pb-24 lg:pb-12 print:pl-0 print:pb-0 focus:outline-none"
+      >
         <div className="max-w-5xl mx-auto px-4 pt-4 sm:px-8 sm:pt-8">
-          <div className="lg:hidden flex items-center justify-between gap-2 mb-3">
+          <div className="no-print lg:hidden flex items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-2">
               <span className="h-8 w-8 rounded-xl bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] flex items-center justify-center">
                 <Leaf className="w-4 h-4" />
@@ -840,7 +1236,7 @@ function MainApp() {
           {adminDeniedNotice && (
             <div
               role="alert"
-              className="mb-4 rounded-2xl bg-[#E8774E]/15 border border-[#E8774E]/40 px-4 py-3 text-xs text-[#8C3618] dark:text-[#FFC0AA] flex items-center justify-between gap-3"
+              className="no-print mb-4 rounded-2xl bg-[#E8774E]/15 border border-[#E8774E]/40 px-4 py-3 text-xs text-[#8C3618] dark:text-[#FFC0AA] flex items-center justify-between gap-3"
             >
               <span>L’espace /admin est réservé au compte administrateur autorisé.</span>
               <button
@@ -859,7 +1255,7 @@ function MainApp() {
               todayCheckin={todayCheckin}
               recentCheckins={recentCheckins}
               programBundle={programBundle}
-              onNavigate={setActiveTab}
+              onNavigate={selectTab}
               onToggleSound={handleToggleSound}
               onUpdateCheckin={handleUpdateCheckin}
             />
@@ -876,6 +1272,7 @@ function MainApp() {
               onUpdateCheckin={handleUpdateCheckin}
               onClaimRestDay={handleClaimRestDay}
               onToggleWeeklyHabit={handleToggleWeeklyHabit}
+              onToggleCompletedWeek={handleToggleCompletedWeek}
             />
           )}
 
@@ -890,10 +1287,15 @@ function MainApp() {
               onSaveMealPlan={handleSaveMealPlan}
               onSaveShoppingList={handleSaveShoppingList}
               onRecipeViewed={(r) =>
-                void recordAnalyticsMetric('recipe_view', profile.programId || programBundle.programId, {
-                  recipeId: r.id,
-                })
+                void recordAnalyticsMetric(
+                  'recipe_view',
+                  profile.programId || programBundle.programId,
+                  { recipeId: r.id }
+                )
               }
+              foodLogs={foodLogs}
+              onAddFoodLog={handleAddFoodLog}
+              onDeleteFoodLog={handleDeleteFoodLog}
             />
           )}
 
@@ -910,6 +1312,32 @@ function MainApp() {
             />
           )}
 
+          {activeTab === 'communaute' && (
+            <CommunityView
+              user={user}
+              profile={profile}
+              permissions={permissions}
+              onOpenOffers={() => openPublicFromApp('programmes')}
+            />
+          )}
+
+          {activeTab === 'bibliotheque' && (
+            <LibraryView
+              permissions={permissions}
+              presenceDays={presenceDays}
+              onNavigateToOffers={() => openPublicFromApp('programmes')}
+            />
+          )}
+
+          {activeTab === 'premium' && (
+            <PremiumSpaceView
+              user={user}
+              profile={profile}
+              permissions={permissions}
+              onOpenOffers={() => openPublicFromApp('programmes')}
+            />
+          )}
+
           {activeTab === 'moi' && (
             <ProfileAndPrivacyView
               user={user}
@@ -918,9 +1346,12 @@ function MainApp() {
               programBundle={programBundle}
               recipes={recipes}
               isAdmin={isAdmin}
+              permissions={permissions}
               onUpdateProfile={handleUpdateProfile}
               onRefreshEntitlements={refreshEntitlements}
               onOpenPrivacy={() => setPrivacyOpen(true)}
+              onOpenLegal={openLegalModal}
+              onVisitPublicSite={() => openPublicFromApp('accueil')}
               onOpenAdmin={openAdminRoute}
               onReplayOnboarding={() => {
                 void handleUpdateProfile({ onboardingCompleted: false });
@@ -930,23 +1361,20 @@ function MainApp() {
         </div>
       </main>
 
-      {/* Mobile Fixed Bottom Navigation (5 Tabs) */}
+      {/* Mobile Fixed Bottom Navigation (4 Primary + Plus Sheet) */}
       <nav
         aria-label="Navigation mobile"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/90 dark:bg-[#0C291C]/92 backdrop-blur-md border-t border-[#07452C]/10 dark:border-[#E4F0E4]/10 pb-safe"
+        className="no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/92 dark:bg-[#0C291C]/95 backdrop-blur-md border-t border-[#07452C]/10 dark:border-[#E4F0E4]/10 pb-safe"
       >
         <div className="grid grid-cols-5 h-16 items-center max-w-lg mx-auto">
-          {navItems.map(({ id, label, Icon }) => {
-            const active = activeTab === id;
+          {mobilePrimaryItems.map(({ id, label, Icon }) => {
+            const active = activeTab === id && !mobileMoreOpen;
             return (
               <button
                 key={id}
                 type="button"
                 aria-current={active ? 'page' : undefined}
-                onClick={() => {
-                  triggerHaptic('soft');
-                  setActiveTab(id);
-                }}
+                onClick={() => selectTab(id)}
                 className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition-colors ${
                   active
                     ? 'text-[#07452C] dark:text-[#E8774E] font-semibold'
@@ -958,14 +1386,115 @@ function MainApp() {
               </button>
             );
           })}
+
+          <button
+            type="button"
+            aria-expanded={mobileMoreOpen}
+            aria-controls="mobile-more-sheet"
+            onClick={() => {
+              triggerHaptic('soft');
+              setMobileMoreOpen((prev) => !prev);
+            }}
+            className={`relative min-h-[48px] flex flex-col items-center justify-center gap-1 transition-colors ${
+              mobileMoreOpen || isMoreTabActive
+                ? 'text-[#07452C] dark:text-[#E8774E] font-semibold'
+                : 'text-[#07452C]/55 dark:text-[#E4F0E4]/55'
+            }`}
+          >
+            <span className="relative">
+              <MoreHorizontal className="w-5 h-5" strokeWidth={mobileMoreOpen || isMoreTabActive ? 2.3 : 1.8} />
+              {isMoreTabActive && !mobileMoreOpen && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-0.5 -right-1.5 h-2 w-2 rounded-full bg-[#E8774E]"
+                />
+              )}
+            </span>
+            <span className="text-[10px] leading-none tracking-tight">Plus</span>
+          </button>
         </div>
       </nav>
 
-      <OfflineBanner
-        pendingCount={pendingSyncCount}
-        justSyncedCount={justSyncedCount}
-        isSyncing={syncingOffline}
-      />
+      {/* Mobile "Plus" Bottom Sheet */}
+      {mobileMoreOpen && (
+        <div
+          className="no-print lg:hidden fixed inset-0 z-50 flex items-end justify-center bg-[#061810]/45 backdrop-blur-[2px]"
+          onClick={() => setMobileMoreOpen(false)}
+        >
+          <div
+            id="mobile-more-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Autres espaces SHAPELIFT"
+            className="w-full max-w-lg rounded-t-3xl bg-[#FBFCF6] dark:bg-[#0C291C] border-t border-[#07452C]/10 dark:border-[#E4F0E4]/15 px-5 pt-4 pb-8 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-semibold">Plus d’espaces</h2>
+                <p className="text-xs text-[#07452C]/65 dark:text-[#E4F0E4]/65">
+                  Formule : {permissions.tierLabel}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMoreOpen(false)}
+                aria-label="Fermer le menu"
+                className="h-10 w-10 rounded-full bg-[#E4F0E4]/70 dark:bg-[#1B6849]/30 flex items-center justify-center text-[#07452C] dark:text-[#E4F0E4]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {mobileMoreItems.map(({ id, label, subtitle, Icon }) => {
+                const active = activeTab === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => selectTab(id)}
+                    className={`w-full rounded-2xl p-3.5 text-left flex items-center gap-3.5 transition-colors border ${
+                      active
+                        ? 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] border-transparent'
+                        : 'bg-white/85 dark:bg-[#061810]/55 text-[#07452C] dark:text-[#F4F7F2] border-[#07452C]/10 dark:border-[#E4F0E4]/10 hover:bg-[#E4F0E4]/45'
+                    }`}
+                  >
+                    <span
+                      className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 ${
+                        active
+                          ? 'bg-white/20 text-[#FBFCF6]'
+                          : 'bg-[#E4F0E4]/80 dark:bg-[#1B6849]/35 text-[#07452C] dark:text-[#E4F0E4]'
+                      }`}
+                    >
+                      <Icon className="w-5 h-5" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold">{label}</span>
+                      <span
+                        className={`block text-xs truncate ${
+                          active ? 'text-[#FBFCF6]/85' : 'text-[#07452C]/65 dark:text-[#E4F0E4]/65'
+                        }`}
+                      >
+                        {subtitle}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="no-print">
+        <OfflineBanner
+          pendingCount={pendingSyncCount}
+          justSyncedCount={justSyncedCount}
+          isSyncing={syncingOffline}
+        />
+      </div>
 
       <GuidedWorkoutModal
         circuit={activeWorkoutCircuit}
@@ -981,6 +1510,12 @@ function MainApp() {
         onClose={closeAdminRoute}
         onRefreshEntitlements={refreshEntitlements}
         onContentChanged={handleContentChanged}
+        onOffersChanged={handleOffersChanged}
+      />
+      <LegalModal
+        open={legalModal.open}
+        initialDoc={legalModal.doc}
+        onClose={closeLegalModal}
       />
       <PrivacyModal open={privacyOpen} onClose={() => setPrivacyOpen(false)} />
     </div>

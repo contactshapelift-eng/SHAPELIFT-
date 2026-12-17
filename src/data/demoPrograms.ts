@@ -1,4 +1,5 @@
 import { ProgramBundle, ProgramId } from '../types/app';
+import { TWELVE_WEEKS_PROGRAM } from './saasCatalog';
 
 export const HEALTH_NOTICE_TEXT =
   'Ce programme s’adresse aux adultes et ne remplace pas l’avis d’un médecin ou d’un diététicien. Demande conseil en cas de grossesse, de maladie, de traitement ou d’antécédents de troubles alimentaires.';
@@ -157,48 +158,12 @@ export const DEMO_PROGRAMS: Record<ProgramId, ProgramBundle> = {
       'Un dîner plus léger et un coucher apaisé préparent un matin plein d’élan.',
       'Même si hier n’était pas parfait, aujourd’hui est une terre neuve.',
     ],
-    weeks: [
-      {
-        week: 1,
-        title: 'Semaine 1 — Poser des fondations apaisées',
-        intention: 'Observer tes rythmes de faim, boire selon ta soif et marcher 10 minutes par jour.',
-        focusPillars: [
-          'Un repas pris assise et sans écran par jour',
-          'Marche douce ou étirements 3 fois cette semaine',
-          'Routine de coucher régulière à ton heure',
-        ],
-      },
-      {
-        week: 2,
-        title: 'Semaine 2 — Mettre de la couleur dans l’assiette',
-        intention: 'Ajouter une touche de végétal frais à chaque repas sans restriction.',
-        focusPillars: [
-          'Demi-assiette de légumes ou crudités au déjeuner',
-          'Circuit doux du matin 2 fois cette semaine',
-          '2 minutes de respiration lors des envies de grignotage émotionnel',
-        ],
-      },
-      {
-        week: 3,
-        title: 'Semaine 3 — Retrouver l’élan corporel',
-        intention: 'Installer deux rendez-vous mouvement plaisir dans ton agenda.',
-        focusPillars: [
-          'Séance de mobilité douce ou circuit avec appui',
-          'Collation préparée à l’avance avec des aliments bruts',
-          'Hydratation régulière tout au long de l’après-midi',
-        ],
-      },
-      {
-        week: 4,
-        title: 'Semaine 4 — Ancrer et célébrer le premier mois',
-        intention: 'Faire le bilan de ton énergie et choisir tes rituels préférés pour le mois suivant.',
-        focusPillars: [
-          'Bilan doux d’énergie et de sommeil',
-          'Un jour de repos assumé et savouré',
-          'Recette maison plaisir partagée ou savourée lentement',
-        ],
-      },
-    ],
+    weeks: TWELVE_WEEKS_PROGRAM.map((w) => ({
+      week: w.week,
+      title: `Semaine ${w.week} — ${w.title}`,
+      intention: w.objective,
+      focusPillars: [w.nutritionAction, w.sportAction, w.habit],
+    })),
     days: [
       {
         day: 1,

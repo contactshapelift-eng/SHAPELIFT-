@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
+  ChevronDown,
   Clock,
   Coffee,
   Droplets,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import { DailyCheckin, ProgramBundle, UserProfile, WorkoutCircuit, WorkoutLog } from '../types/app';
 import { getMissionForDay, getWeekForDay } from '../data/demoPrograms';
+import { THREE_PHASES, TWELVE_WEEKS_PROGRAM } from '../data/saasCatalog';
 import { WORKOUT_CIRCUITS } from '../data/workoutsData';
 import { getIsoWeekKey } from '../lib/firestoreService';
 import { triggerHaptic } from '../lib/haptics';
@@ -31,6 +33,7 @@ interface TodayViewProps {
   onUpdateCheckin: (next: DailyCheckin) => Promise<void>;
   onClaimRestDay: (weekKey: string) => Promise<void>;
   onToggleWeeklyHabit: (habitKey: string) => Promise<void>;
+  onToggleCompletedWeek?: (week: number) => Promise<void>;
 }
 
 const MOOD_OPTIONS = ['Sereine', 'Énergique', 'Fatiguée', 'À l’écoute', 'Joyeuse'];
@@ -63,10 +66,14 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onUpdateCheckin,
   onClaimRestDay,
   onToggleWeeklyHabit,
+  onToggleCompletedWeek,
 }) => {
+  const [viewMode, setViewMode] = useState<'today' | 'roadmap'>('today');
+  const [expandedWeek, setExpandedWeek] = useState<number | null>(1);
   const [breathingOpen, setBreathingOpen] = useState(false);
   const [savingRest, setSavingRest] = useState(false);
   const [justCheckedField, setJustCheckedField] = useState<string | null>(null);
+  const completedWeeks = profile.completedWeeks || [];
 
   const dayNumber = Math.max(1, recentCheckins.length || 1);
   const mission = useMemo(() => getMissionForDay(programBundle, dayNumber), [programBundle, dayNumber]);
@@ -192,6 +199,32 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </div>
       </div>
 
+      {/* View Switcher: Mission du jour vs Parcours 12 semaines */}
+      <div className="inline-flex rounded-2xl bg-[#E4F0E4]/80 dark:bg-[#0C291C] p-1 border border-[#07452C]/10 dark:border-[#E4F0E4]/10">
+        <button
+          type="button"
+          onClick={() => setViewMode('today')}
+          className={`min-h-[40px] rounded-xl px-4 text-xs sm:text-sm font-medium transition-colors ${
+            viewMode === 'today'
+              ? 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6]'
+              : 'text-[#07452C]/75 dark:text-[#E4F0E4]/75'
+          }`}
+        >
+          Mission du jour
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewMode('roadmap')}
+          className={`min-h-[40px] rounded-xl px-4 text-xs sm:text-sm font-medium transition-colors ${
+            viewMode === 'roadmap'
+              ? 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6]'
+              : 'text-[#07452C]/75 dark:text-[#E4F0E4]/75'
+          }`}
+        >
+          Parcours 12 semaines ({completedWeeks.length}/12)
+        </button>
+      </div>
+
       {/* Gentle Mode Reminder Banner */}
       {profile.gentleMode && (
         <div className="rounded-2xl bg-[#E8774E]/12 border border-[#E8774E]/30 px-4 py-3 text-xs text-[#8C3618] dark:text-[#FFC0AA] leading-relaxed">
@@ -199,6 +232,94 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </div>
       )}
 
+      {viewMode === 'roadmap' ? (
+        <div className="space-y-8">
+          {THREE_PHASES.map((phase) => (
+            <section key={phase.phase} className="space-y-3">
+              <div>
+                <p className="text-xs font-semibold text-[#1B6849] dark:text-[#E8774E]">
+                  Phase {phase.phase} · {phase.weeksLabel}
+                </p>
+                <h2 className="text-xl font-semibold">{phase.title}</h2>
+                <p className="text-xs sm:text-sm text-[#07452C]/75 dark:text-[#E4F0E4]/80 mt-0.5">
+                  {phase.objective}
+                </p>
+              </div>
+              <div className="space-y-2.5">
+                {TWELVE_WEEKS_PROGRAM.filter((w) => w.phase === phase.phase).map((week) => {
+                  const isDone = completedWeeks.includes(week.week);
+                  const isOpen = expandedWeek === week.week;
+                  return (
+                    <article
+                      key={week.week}
+                      className="rounded-3xl bg-white/90 dark:bg-[#0C291C]/90 border border-[#07452C]/10 dark:border-[#E4F0E4]/12 overflow-hidden"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setExpandedWeek(isOpen ? null : week.week)}
+                        aria-expanded={isOpen}
+                        className="w-full p-5 text-left flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[#E8774E]">
+                            Semaine {week.week}{isDone ? ' · Terminée' : ''}
+                          </p>
+                          <h3 className="text-base font-semibold">{week.title}</h3>
+                          <p className="text-xs text-[#07452C]/75 dark:text-[#E4F0E4]/75 mt-0.5">
+                            {week.objective}
+                          </p>
+                        </div>
+                        <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                      </button>
+                      {isOpen && (
+                        <div className="px-5 pb-5 pt-1 border-t border-[#07452C]/10 dark:border-[#E4F0E4]/10 space-y-3 text-xs sm:text-sm">
+                          <p className="leading-relaxed text-[#07452C]/85 dark:text-[#E4F0E4]/85">
+                            {week.lessonSummary}
+                          </p>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                            <div className="rounded-2xl bg-[#FBFCF6] dark:bg-[#061810] p-3">
+                              <strong>Mission :</strong> {week.mission}
+                            </div>
+                            <div className="rounded-2xl bg-[#FBFCF6] dark:bg-[#061810] p-3">
+                              <strong>Fiche PDF :</strong> {week.pdfTitle}
+                            </div>
+                            <div className="rounded-2xl bg-[#FBFCF6] dark:bg-[#061810] p-3">
+                              <strong>Nutrition :</strong> {week.nutritionAction}
+                            </div>
+                            <div className="rounded-2xl bg-[#FBFCF6] dark:bg-[#061810] p-3">
+                              <strong>Mouvement :</strong> {week.sportAction}
+                            </div>
+                          </div>
+                          <p className="text-xs text-[#1B6849] dark:text-[#E8774E]">
+                            <strong>Habitude clé :</strong> {week.habit} — <em>{week.tip}</em>
+                          </p>
+                          {onToggleCompletedWeek && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic(isDone ? 'soft' : 'success');
+                                void onToggleCompletedWeek(week.week);
+                              }}
+                              className={`min-h-[42px] rounded-xl px-4 text-xs font-semibold inline-flex items-center gap-1.5 ${
+                                isDone
+                                  ? 'bg-[#E4F0E4] dark:bg-[#1B6849] text-[#07452C] dark:text-[#FBFCF6]'
+                                  : 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6]'
+                              }`}
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              <span>{isDone ? 'Semaine complétée (annuler)' : 'Marquer cette semaine terminée'}</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+        </div>
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className="lg:col-span-7 space-y-5">
           {/* 3 MONTHS PROGRAM: Weekly Objective + Checkable Weekly Habits + Progression */}
@@ -558,6 +679,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </section>
         </div>
       </div>
+      )}
 
       <BreathingModal open={breathingOpen} onClose={() => setBreathingOpen(false)} />
     </div>

@@ -261,6 +261,130 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["programId", "title", "version", "updatedAt"]
+    },
+    "FoodLog": {
+      "title": "FoodLog",
+      "description": "Strictly private owner-only meal journal entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "uid": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "timeLabel": { "type": "string" },
+        "mealType": { "type": "string", "enum": ["petit-dejeuner", "dejeuner", "diner", "collation", "boisson"] },
+        "title": { "type": "string", "maxLength": 120 },
+        "foods": { "type": "string", "maxLength": 400 },
+        "quantityNote": { "type": "string", "maxLength": 120 },
+        "comment": { "type": "string", "maxLength": 300 },
+        "families": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "dateKey", "timeLabel", "mealType", "title", "foods", "families", "createdAt"]
+    },
+    "OfferPlan": {
+      "title": "OfferPlan",
+      "description": "Publicly readable offer pricing configuration managed by admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["essentiel", "transformation", "premium", "club"] },
+        "tier": { "type": "string", "enum": ["essentiel", "transformation", "premium", "club"] },
+        "name": { "type": "string" },
+        "priceEur": { "type": "number" },
+        "priceXof": { "type": "number" },
+        "durationDays": { "type": "number" },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "tier", "name", "priceEur", "priceXof", "durationDays", "active", "updatedAt"]
+    },
+    "Coupon": {
+      "title": "Coupon",
+      "description": "Promotional code reference managed by admins.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "discountType": { "type": "string", "enum": ["percent", "fixed_eur"] },
+        "discountValue": { "type": "number" },
+        "active": { "type": "boolean" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "discountType", "discountValue", "active", "createdAt"]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Member post inside a themed community group.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "groupId": { "type": "string" },
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "content": { "type": "string", "maxLength": 1200 },
+        "hidden": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "groupId", "authorUid", "authorName", "content", "createdAt"]
+    },
+    "CommunityComment": {
+      "title": "CommunityComment",
+      "description": "Comment on a community post.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "postId": { "type": "string" },
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "content": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "postId", "authorUid", "authorName", "content", "createdAt"]
+    },
+    "CommunityReaction": {
+      "title": "CommunityReaction",
+      "description": "Per-user reaction keyed by uid.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "type": { "type": "string", "enum": ["soutien", "bravo", "inspiration"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "type", "createdAt"]
+    },
+    "CommunityReport": {
+      "title": "CommunityReport",
+      "description": "Moderation report submitted by a verified member and managed by admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "postId": { "type": "string" },
+        "postExcerpt": { "type": "string" },
+        "reporterUid": { "type": "string" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "resolved", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "postId", "postExcerpt", "reporterUid", "reason", "status", "createdAt"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Premium individual appointment request and shared specialist note.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "clientUid": { "type": "string" },
+        "clientName": { "type": "string" },
+        "clientEmail": { "type": "string" },
+        "specialty": { "type": "string" },
+        "preferredDate": { "type": "string" },
+        "preferredSlot": { "type": "string" },
+        "clientNote": { "type": "string" },
+        "specialistNote": { "type": "string" },
+        "status": { "type": "string", "enum": ["requested", "confirmed", "completed", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "clientUid", "clientName", "clientEmail", "specialty", "preferredDate", "preferredSlot", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -327,6 +451,38 @@
     "/analytics_metrics/{metricId}": {
       "schema": { "$ref": "#/entities/AnalyticsMetric" },
       "description": "Non-PII, non-health aggregated activity metrics readable only by admins."
+    },
+    "/users/{uid}/meal_logs/{mealId}": {
+      "schema": { "$ref": "#/entities/FoodLog" },
+      "description": "Strictly owner-only private meal logs."
+    },
+    "/offers_config/{offerId}": {
+      "schema": { "$ref": "#/entities/OfferPlan" },
+      "description": "Publicly readable offer pricing overrides managed by admins."
+    },
+    "/coupons/{code}": {
+      "schema": { "$ref": "#/entities/Coupon" },
+      "description": "Admin-managed promo codes."
+    },
+    "/community_posts/{postId}": {
+      "schema": { "$ref": "#/entities/CommunityPost" },
+      "description": "Community posts grouped by groupId."
+    },
+    "/community_posts/{postId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/CommunityComment" },
+      "description": "Comments on a community post."
+    },
+    "/community_posts/{postId}/reactions/{reactorUid}": {
+      "schema": { "$ref": "#/entities/CommunityReaction" },
+      "description": "Per-user reactions on a community post."
+    },
+    "/community_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/CommunityReport" },
+      "description": "Moderation reports readable and manageable strictly by admins."
+    },
+    "/premium_appointments/{apptId}": {
+      "schema": { "$ref": "#/entities/Appointment" },
+      "description": "Premium individual appointments accessible only to owner client and admins."
     }
   }
 }

@@ -10,6 +10,7 @@ import {
   Copy,
   Database,
   Download,
+  Flag,
   KeyRound,
   Lock,
   Mail,
@@ -17,6 +18,7 @@ import {
   RefreshCw,
   Search,
   Shield,
+  Tag,
   Trash2,
   UserMinus,
   Users,
@@ -42,10 +44,16 @@ import {
   AdminAggregatedStats,
   AdminMemberView,
   EmailGrantRecord,
+  PlanTier,
   ProgramId,
   Recipe,
 } from '../types/app';
 import { AdminContentManager } from './AdminContentManager';
+import {
+  AdminAppointmentsTab,
+  AdminModerationTab,
+  AdminOffersTab,
+} from './AdminSaasPanels';
 
 interface AdminPanelModalProps {
   open: boolean;
@@ -54,9 +62,10 @@ interface AdminPanelModalProps {
   onClose: () => void;
   onRefreshEntitlements: () => Promise<void>;
   onContentChanged?: () => Promise<void>;
+  onOffersChanged?: () => Promise<void>;
 }
 
-type AdminTabId = 'stats' | 'access' | 'members' | 'content';
+type AdminTabId = 'stats' | 'access' | 'members' | 'content' | 'offers' | 'moderation' | 'appointments';
 
 function formatFirestoreDate(value: unknown): string {
   if (!value) return 'Aucune';
@@ -102,6 +111,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   onClose,
   onRefreshEntitlements,
   onContentChanged = async () => {},
+  onOffersChanged,
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTabId>('stats');
   const [busy, setBusy] = useState(false);
@@ -111,6 +121,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [codes, setCodes] = useState<AccessCodeRecord[]>([]);
   const [emailGrants, setEmailGrants] = useState<EmailGrantRecord[]>([]);
   const [program, setProgram] = useState<ProgramId>('objectif-forme-30');
+  const [planTier, setPlanTier] = useState<PlanTier>('essentiel');
   const [codeCount, setCodeCount] = useState<number>(5);
   const [expiresAtInput, setExpiresAtInput] = useState<string>('');
   const [emailInput, setEmailInput] = useState('');
@@ -178,11 +189,12 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       const created = await adminGenerateAccessCodes(
         program,
         codeCount,
-        expiresAtInput || undefined
+        expiresAtInput || undefined,
+        planTier
       );
       setFeedback(
-        `${created.length} code(s) généré(s) pour ${PROGRAM_META[program].shortTitle}${
-          expiresAtInput ? ` (expiration : ${expiresAtInput})` : ''
+        `${created.length} code(s) généré(s) pour ${PROGRAM_META[program].shortTitle} (${planTier})${
+          expiresAtInput ? ` · expiration : ${expiresAtInput}` : ''
         }.`
       );
       const list = await adminListAccessCodes();
@@ -201,8 +213,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     setBusy(true);
     setFeedback(null);
     try {
-      await adminCreateEmailGrant(clean, program);
-      setFeedback(`Accès autorisé pour ${clean} (${PROGRAM_META[program].shortTitle}).`);
+      await adminCreateEmailGrant(clean, program, planTier);
+      setFeedback(`Accès autorisé pour ${clean} (${PROGRAM_META[program].shortTitle} · ${planTier}).`);
       setEmailInput('');
       const [grants, memberList] = await Promise.all([
         adminListEmailGrants(),
@@ -418,10 +430,13 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         <nav aria-label="Sections d’administration" className="flex flex-wrap gap-2">
           {(
             [
-              ['stats', 'Statistiques agrégées', BarChart3],
+              ['stats', 'Statistiques', BarChart3],
               ['access', 'Accès & Codes', KeyRound],
-              ['members', `Membres & CSV (${members.length})`, Users],
-              ['content', 'Contenus & Import JSON', BookOpen],
+              ['members', `Membres (${members.length})`, Users],
+              ['content', 'Contenus & JSON', BookOpen],
+              ['offers', 'Offres & Promos', Tag],
+              ['moderation', 'Modération', Flag],
+              ['appointments', 'Premium RDV', Calendar],
             ] as [AdminTabId, string, React.ElementType][]
           ).map(([id, label, Icon]) => (
             <button
@@ -608,7 +623,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   <button
                     key={id}
                     type="button"
-                    onClick={() => setProgram(id)}
+                    onClick={() => {
+                      setProgram(id);
+                      setPlanTier(id === 'objectif-forme-30' ? 'essentiel' : 'transformation');
+                    }}
                     className={`min-h-[44px] rounded-2xl px-4 text-xs font-semibold border text-left ${
                       program === id
                         ? 'bg-[#E4F0E4] dark:bg-[#1B6849] border-[#07452C] dark:border-[#E8774E]'
@@ -618,6 +636,32 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     {label}
                   </button>
                 ))}
+              </div>
+              <div className="space-y-1.5">
+                <div className="text-xs font-medium">Palier d’offre associé (droits SaaS)</div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {(
+                    [
+                      ['essentiel', 'Essentiel'],
+                      ['transformation', 'Transformation'],
+                      ['premium', 'Premium'],
+                      ['club', 'Club'],
+                    ] as [PlanTier, string][]
+                  ).map(([tier, lbl]) => (
+                    <button
+                      key={tier}
+                      type="button"
+                      onClick={() => setPlanTier(tier)}
+                      className={`min-h-[38px] rounded-xl px-3 text-xs font-medium border ${
+                        planTier === tier
+                          ? 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] border-transparent'
+                          : 'border-[#07452C]/15 dark:border-[#E4F0E4]/15'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -909,6 +953,15 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         {activeTab === 'content' && (
           <AdminContentManager recipes={recipes} onContentChanged={onContentChanged} />
         )}
+
+        {/* TAB 5: OFFERS & PROMOS */}
+        {activeTab === 'offers' && <AdminOffersTab onOffersChanged={onOffersChanged} />}
+
+        {/* TAB 6: COMMUNITY MODERATION */}
+        {activeTab === 'moderation' && <AdminModerationTab />}
+
+        {/* TAB 7: PREMIUM APPOINTMENTS */}
+        {activeTab === 'appointments' && <AdminAppointmentsTab />}
       </div>
     </div>
   );

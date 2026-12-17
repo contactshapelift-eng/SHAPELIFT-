@@ -1,0 +1,2566 @@
+# CAHIER DES CHARGES FONCTIONNEL ET TECHNIQUE
+# SHAPELIFT — ÉCOSYSTÈME DIGITAL DE REMISE EN FORME
+
+**Version :** 1.0  
+**Date :** Décembre 2026  
+**Nom du projet :** SHAPELIFT  
+**Nature :** Plateforme SaaS de santé préventive, d'éducation au bien-être et d'accompagnement des habitudes de vie.  
+**Marchés :** Afrique francophone, France et Europe.  
+**Public principal :** Femmes adultes souhaitant améliorer leurs habitudes alimentaires, leur activité physique, leur bien-être et leur forme.
+
+---
+
+# PARTIE 1 — PRÉSENTATION GÉNÉRALE
+
+## 1.1. Contexte du projet
+
+SHAPELIFT est une marque spécialisée dans l'accompagnement des femmes qui souhaitent reprendre progressivement le contrôle de leur alimentation, de leur activité physique, de leurs habitudes quotidiennes et de leur bien-être.
+
+Le projet consiste à créer un écosystème numérique complet permettant de commercialiser des programmes d'accompagnement et de proposer une expérience continue à travers une application SaaS.
+
+La plateforme ne doit pas se limiter à la vente de produits numériques. Elle doit permettre aux clientes de suivre un parcours structuré, de consulter des ressources pédagogiques, de planifier leurs repas, de réaliser des activités physiques adaptées, de suivre leurs habitudes et de bénéficier d'un accompagnement individuel ou collectif selon leur formule.
+
+## 1.2. Vision
+
+Devenir une plateforme francophone de référence pour accompagner les femmes dans la construction d'habitudes alimentaires, physiques et mentales plus saines et durables.
+
+## 1.3. Mission
+
+Aider chaque femme à :
+
+- Comprendre ses habitudes alimentaires.
+- Améliorer progressivement son alimentation.
+- Intégrer une activité physique adaptée à son quotidien.
+- Construire une routine personnelle.
+- Développer sa confiance et sa motivation.
+- Organiser ses repas et ses activités.
+- Suivre ses progrès.
+- Trouver du soutien dans une communauté bienveillante.
+- Développer son autonomie sur le long terme.
+
+## 1.4. Objectifs commerciaux
+
+1. Vendre trois niveaux d'accompagnement.
+2. Automatiser les inscriptions et les paiements.
+3. Donner accès aux programmes selon l'offre souscrite.
+4. Fidéliser les clientes grâce à un abonnement de continuité.
+5. Développer une communauté engagée.
+6. Centraliser la gestion de l'entreprise.
+7. Développer une base de clientes en Afrique francophone et en Europe.
+8. Construire un actif SaaS évolutif.
+
+## 1.5. Principes fondamentaux
+
+- Progressivité : les clientes avancent à leur rythme.
+- Accessibilité : les contenus tiennent compte des budgets et des disponibilités.
+- Pédagogie : chaque recommandation doit expliquer pourquoi et comment.
+- Bienveillance : aucune culpabilisation.
+- Personnalisation : les contenus sont adaptés aux objectifs et préférences.
+- Sécurité : les recommandations ne remplacent pas un professionnel de santé.
+- Autonomie : l'objectif est de transmettre des connaissances et des compétences durables.
+
+---
+
+# PARTIE 2 — PUBLIC CIBLE ET UTILISATRICES
+
+## 2.1. Public principal
+
+Femmes adultes qui souhaitent :
+
+- Améliorer leur alimentation.
+- Mieux organiser leurs repas.
+- Reprendre une activité physique.
+- Améliorer leur condition physique.
+- Construire une routine quotidienne.
+- Mieux gérer leurs habitudes.
+- Retrouver confiance et motivation.
+- Maintenir des changements durables.
+
+Le programme doit être accessible aux débutantes comme aux femmes ayant déjà une expérience sportive.
+
+Les mamans et les femmes en période de reprise après une grossesse constituent un public secondaire, avec des parcours spécifiques et des précautions supplémentaires.
+
+## 2.2. Segments fonctionnels
+
+La plateforme doit pouvoir reconnaître plusieurs profils :
+
+1. Débutante : souhaite commencer mais ne sait pas comment.
+2. Femme active : dispose de peu de temps.
+3. Femme souhaitant mieux gérer son poids.
+4. Femme souhaitant améliorer son alimentation.
+5. Femme souhaitant reprendre une activité physique.
+6. Maman souhaitant retrouver progressivement une routine.
+7. Femme déjà active souhaitant améliorer sa régularité.
+
+Ces profils ne constituent pas des diagnostics médicaux. Ils servent uniquement à organiser l'expérience et les contenus.
+
+---
+
+# PARTIE 3 — STRUCTURE DES OFFRES COMMERCIALES
+
+La plateforme doit gérer trois offres distinctes, configurables depuis l'administration.
+
+Les prix ci-dessous sont des propositions commerciales initiales à valider avant le lancement.
+
+## 3.1. Offre ESSENTIEL
+
+**Prix indicatif : 19 €**
+
+Objectif : proposer une première expérience accessible.
+
+Fonctionnalités et ressources :
+
+- Programme de démarrage de 30 jours.
+- Ebooks éducatifs.
+- Guide d'alimentation équilibrée.
+- Recettes.
+- Programme sportif débutant.
+- Templates PDF.
+- Journal d'habitudes.
+- Accès aux ressources achetées.
+- Accès communautaire limité, si activé.
+
+## 3.2. Offre TRANSFORMATION
+
+**Prix indicatif : 59 € pour 90 jours**
+
+Objectif : proposer l'expérience complète SHAPELIFT.
+
+Tout le contenu ESSENTIEL, plus :
+
+- Programme complet de 12 semaines.
+- Accès au SaaS pendant la période prévue.
+- Tableau de bord personnel.
+- Suivi alimentaire.
+- Journal des repas.
+- Bibliothèque de recettes.
+- Planification des menus.
+- Liste de courses.
+- Suivi sportif.
+- Calendrier d'activités.
+- Routine quotidienne.
+- Tracker d'habitudes.
+- Journal personnel.
+- Bilans hebdomadaires.
+- Formations vidéo.
+- Défis collectifs.
+- Accès à la communauté complète.
+- Coach IA éducatif, sous réserve de ses limites de sécurité.
+
+## 3.3. Offre PREMIUM
+
+**Prix indicatif : 149 € pour 90 jours**
+
+Objectif : fournir un accompagnement humain plus rapproché.
+
+Tout le contenu TRANSFORMATION, plus :
+
+- Bilan initial personnalisé.
+- Rendez-vous individuels planifiés.
+- Sessions collectives privées.
+- Accompagnement par des professionnels qualifiés.
+- Retours personnalisés selon les prestations réellement proposées.
+- Plan d'organisation personnel.
+- Suivi renforcé.
+- Bilan final.
+- Plan de continuité après les 90 jours.
+
+La disponibilité des rendez-vous, les qualifications des intervenants et les limites de leur mission doivent être clairement présentées avant l'achat.
+
+## 3.4. Offre complémentaire : SHAPELIFT CLUB
+
+**Prix indicatif : 12 €/mois**
+
+Abonnement facultatif de continuité après le programme initial.
+
+Comprend :
+
+- Accès continu à l'application selon les droits de l'abonnement.
+- Recettes supplémentaires.
+- Nouveaux programmes.
+- Défis mensuels.
+- Bibliothèque évolutive.
+- Communauté.
+- Conseils et formations.
+- Bilans mensuels.
+
+## 3.5. Gestion dynamique des offres
+
+L'administrateur doit pouvoir :
+
+- Créer une offre.
+- Modifier son nom.
+- Modifier son prix.
+- Définir sa devise.
+- Ajouter ou retirer des fonctionnalités.
+- Définir sa durée.
+- Activer ou désactiver une offre.
+- Créer une promotion.
+- Créer des codes de réduction.
+- Définir les ressources incluses.
+- Configurer les renouvellements.
+- Définir les règles d'expiration.
+- Configurer les conditions de remboursement.
+
+Il ne faut pas coder les droits d'accès directement dans les interfaces. Ils doivent dépendre d'un système centralisé de permissions et de souscriptions.
+
+---
+
+# PARTIE 4 — ARCHITECTURE GÉNÉRALE DU PRODUIT
+
+La plateforme comporte cinq espaces principaux.
+
+## 4.1. Site public
+
+Accessible sans compte.
+
+Fonctions :
+- Présentation de SHAPELIFT.
+- Présentation de la méthode.
+- Présentation des offres.
+- Présentation de l'application.
+- Vente des programmes.
+- Blog.
+- Témoignages.
+- FAQ.
+- Inscription et connexion.
+
+## 4.2. Espace cliente
+
+Accessible après inscription.
+
+Fonctions :
+- Tableau de bord.
+- Programme personnel.
+- Suivi alimentaire.
+- Suivi sportif.
+- Routine quotidienne.
+- Ressources.
+- Communauté.
+- Coach IA.
+- Journal personnel.
+- Paramètres du compte.
+
+## 4.3. Espace Premium
+
+Accessible aux clientes ayant souscrit à l'offre Premium.
+
+Fonctions :
+- Rendez-vous.
+- Calendrier d'accompagnement.
+- Messages avec les intervenants selon les règles définies.
+- Comptes rendus.
+- Documents partagés.
+- Bilans.
+
+## 4.4. Espace administrateur
+
+Gestion centralisée de l'ensemble du système.
+
+## 4.5. Espace professionnel
+
+Espace réservé aux intervenants autorisés.
+
+Fonctions :
+- Consultation des clientes qui leur sont assignées.
+- Gestion des rendez-vous.
+- Gestion des bilans.
+- Publication de contenus autorisés.
+- Suivi des prestations.
+- Communication dans le cadre de leur mission.
+
+Un professionnel ne doit jamais pouvoir consulter toutes les données de toutes les clientes sans autorisation.
+
+---
+
+# PARTIE 5 — SPÉCIFICATIONS DU SITE WEB PUBLIC
+
+## 5.1. Page d'accueil
+
+Objectif : présenter la proposition de valeur et convertir les visiteuses en clientes.
+
+Sections :
+
+1. En-tête et navigation.
+2. Hero avec slogan et appel à l'action.
+3. Présentation des difficultés auxquelles SHAPELIFT répond.
+4. Présentation de la méthode.
+5. Présentation des huit piliers.
+6. Présentation de l'application.
+7. Présentation des ressources.
+8. Présentation de la communauté.
+9. Présentation des trois offres.
+10. Témoignages vérifiés.
+11. Questions fréquentes.
+12. Appel à l'action final.
+13. Pied de page.
+
+Accroche proposée :
+
+« Tu n'as pas besoin d'un nouveau régime. Tu as besoin d'une méthode qui t'accompagne. »
+
+Sous-titre :
+
+« Alimentation, activité physique, organisation et motivation : découvre un programme progressif pour construire des habitudes plus saines à ton rythme. »
+
+Boutons :
+- Découvrir le programme.
+- Voir les offres.
+- Découvrir l'application.
+
+## 5.2. Page Notre méthode
+
+Présenter :
+
+- La philosophie de SHAPELIFT.
+- Les huit piliers.
+- Les trois phases du programme.
+- Les principes de progressivité.
+- Les précautions et limites.
+- L'équipe et les qualifications des intervenants.
+
+## 5.3. Page Programmes
+
+Afficher les trois offres sous forme de comparaison.
+
+Chaque offre possède :
+- Nom.
+- Description.
+- Prix.
+- Durée.
+- Contenus inclus.
+- Fonctionnalités incluses.
+- Conditions d'accès.
+- Bouton de souscription.
+
+## 5.4. Page Application
+
+Présenter les fonctionnalités du SaaS :
+
+- Tableau de bord.
+- Suivi alimentaire.
+- Menus.
+- Recettes.
+- Activités physiques.
+- Routine quotidienne.
+- Habitudes.
+- Journal.
+- Communauté.
+- Coach IA.
+
+Prévoir des captures d'écran et une démonstration du produit.
+
+## 5.5. Page Bibliothèque
+
+Présenter les catégories de contenus :
+
+- Nutrition.
+- Recettes.
+- Sport.
+- Mindset.
+- Organisation.
+- Sommeil.
+- Bien-être.
+- Templates.
+- Formations.
+
+Les contenus premium doivent afficher les conditions d'accès.
+
+## 5.6. Page Communauté
+
+Présenter le fonctionnement de la communauté et ses règles.
+
+## 5.7. Page Blog
+
+Fonctionnalités :
+
+- Catégories.
+- Articles.
+- Images.
+- Auteur.
+- Date.
+- SEO.
+- Articles associés.
+- Inscription à la newsletter.
+- Partage social.
+
+Catégories proposées :
+- Alimentation équilibrée.
+- Organisation des repas.
+- Activité physique.
+- Motivation.
+- Habitudes.
+- Bien-être féminin.
+- Conseils pratiques.
+
+## 5.8. Page Témoignages
+
+Afficher uniquement des témoignages authentiques et autorisés.
+
+Chaque témoignage peut comprendre :
+- Prénom ou pseudonyme choisi.
+- Texte.
+- Photo facultative.
+- Type de programme suivi.
+- Autorisation de publication.
+
+Aucun témoignage fictif ne doit être présenté comme un retour client réel.
+
+## 5.9. Pages légales
+
+Prévoir :
+
+- Mentions légales.
+- Conditions générales de vente.
+- Conditions générales d'utilisation.
+- Politique de confidentialité.
+- Politique de cookies.
+- Politique de remboursement.
+- Informations sur les abonnements.
+- Avertissement relatif aux informations de santé et au sport.
+
+---
+
+# PARTIE 6 — INSCRIPTION ET AUTHENTIFICATION
+
+## 6.1. Création de compte
+
+Champs :
+- Prénom.
+- Email.
+- Mot de passe.
+- Pays.
+- Acceptation des conditions.
+- Consentement marketing facultatif.
+
+Possibilité de connexion avec email et mot de passe, et éventuellement connexion sociale.
+
+## 6.2. Connexion
+
+Fonctions :
+- Connexion.
+- Déconnexion.
+- Mot de passe oublié.
+- Réinitialisation.
+- Vérification de l'adresse email.
+- Gestion des sessions.
+
+## 6.3. Sécurité
+
+- Hachage des mots de passe via le fournisseur d'authentification.
+- Sessions sécurisées.
+- Limitation des tentatives.
+- Vérification des permissions côté serveur.
+- Authentification renforcée pour les administrateurs.
+
+---
+
+# PARTIE 7 — ONBOARDING DE LA CLIENTE
+
+L'onboarding est obligatoire avant l'activation du programme personnalisé.
+
+## Étape 1 : Présentation
+
+Message d'accueil et explication du fonctionnement de SHAPELIFT.
+
+## Étape 2 : Profil
+
+Champs :
+- Prénom.
+- Tranche d'âge ou âge si nécessaire.
+- Pays.
+- Fuseau horaire.
+- Langue.
+- Disponibilité quotidienne.
+
+## Étape 3 : Objectifs
+
+Objectifs sélectionnables :
+- Améliorer mon alimentation.
+- Développer ma régularité sportive.
+- Améliorer ma condition physique.
+- Construire une routine.
+- Améliorer mon bien-être.
+- Mieux organiser mes repas.
+- Apprendre à maintenir mes habitudes.
+
+Le suivi de la perte de poids ne doit pas être obligatoire.
+
+## Étape 4 : Préférences alimentaires
+
+- Habitudes alimentaires.
+- Préférences.
+- Allergies.
+- Intolérances déclarées.
+- Aliments appréciés.
+- Aliments évités.
+- Budget alimentaire facultatif.
+- Temps disponible pour cuisiner.
+
+## Étape 5 : Activité physique
+
+- Niveau déclaré.
+- Activités appréciées.
+- Matériel disponible.
+- Temps disponible.
+- Préférences de pratique.
+
+## Étape 6 : Précautions
+
+Questionnaire de sécurité adapté, avec orientation vers un professionnel de santé lorsque nécessaire.
+
+Les informations sensibles ne doivent être collectées que si elles sont réellement nécessaires, avec une base légale et des protections adaptées.
+
+## Étape 7 : Disponibilités
+
+- Heure de réveil habituelle.
+- Préférences de rappel.
+- Temps disponible le matin.
+- Temps disponible le soir.
+- Jours de disponibilité sportive.
+
+## Étape 8 : Présentation du programme
+
+Génération de la première feuille de route à partir des préférences compatibles avec le programme et les règles de sécurité.
+
+---
+
+# PARTIE 8 — TABLEAU DE BORD DE L'APPLICATION
+
+## 8.1. Accueil personnel
+
+Afficher :
+
+- Message personnalisé.
+- Jour du programme.
+- Progression temporelle.
+- Missions du jour.
+- Routine.
+- Conseil du jour.
+- Activité physique programmée.
+- Suggestion de repas.
+- Dernière ressource consultée.
+- Prochain rendez-vous si Premium.
+
+## 8.2. Progression
+
+Afficher des indicateurs de participation :
+
+- Habitudes cochées.
+- Séances réalisées.
+- Bilans complétés.
+- Recettes découvertes.
+- Modules terminés.
+- Journées actives.
+
+Ne pas présenter ces indicateurs comme une mesure médicale de la santé.
+
+## 8.3. Personnalisation
+
+La cliente peut :
+- Modifier ses objectifs.
+- Modifier ses disponibilités.
+- Modifier ses préférences.
+- Suspendre certaines notifications.
+- Adapter son planning.
+- Demander une version plus facile d'une activité.
+
+---
+
+# PARTIE 9 — MODULE DE SUIVI ALIMENTAIRE
+
+## 9.1. Journal alimentaire
+
+Permettre d'enregistrer :
+
+- Petit-déjeuner.
+- Déjeuner.
+- Dîner.
+- Collations.
+- Boissons si souhaité.
+
+Chaque entrée comprend :
+- Date et heure.
+- Nom du repas.
+- Aliments.
+- Quantités facultatives.
+- Commentaire personnel.
+- Photo facultative.
+
+## 9.2. Bibliothèque alimentaire
+
+Chaque aliment peut contenir :
+
+- Nom.
+- Catégorie.
+- Description.
+- Informations nutritionnelles disponibles.
+- Unité de mesure.
+- Portions indicatives.
+- Allergènes connus.
+
+Les informations nutritionnelles doivent être sourcées et validées.
+
+## 9.3. Analyse des repas
+
+Fonctions possibles :
+
+- Afficher les éléments composant le repas.
+- Expliquer les grandes familles alimentaires.
+- Proposer des idées d'équilibre.
+- Suggérer des substitutions.
+- Fournir des informations pédagogiques.
+
+Les estimations automatiques, notamment par photo, doivent être clairement identifiées comme approximatives.
+
+Aucun calcul ne doit être présenté comme un diagnostic ou une prescription médicale.
+
+## 9.4. Historique
+
+Permettre de consulter :
+- Les repas enregistrés.
+- Les habitudes.
+- Les commentaires.
+- Les préférences.
+- Les tendances personnelles.
+
+## 9.5. Confidentialité
+
+Les journaux alimentaires et éventuelles données sensibles ne sont accessibles qu'à leur propriétaire et aux professionnels explicitement autorisés dans le cadre de leur mission.
+
+---
+
+# PARTIE 10 — MODULE RECETTES
+
+## 10.1. Bibliothèque
+
+Catégories :
+- Petit-déjeuner.
+- Déjeuner.
+- Dîner.
+- Collations.
+- Repas rapides.
+- Repas économiques.
+- Recettes végétariennes.
+- Recettes africaines.
+- Recettes européennes.
+
+## 10.2. Fiche recette
+
+Chaque recette comprend :
+
+- Nom.
+- Image.
+- Description.
+- Temps de préparation.
+- Temps de cuisson.
+- Nombre de portions.
+- Ingrédients.
+- Étapes de préparation.
+- Allergènes.
+- Conseils de conservation.
+- Substitutions possibles.
+- Informations nutritionnelles validées lorsqu'elles existent.
+
+## 10.3. Actions
+
+- Ajouter aux favoris.
+- Ajouter au menu.
+- Ajouter les ingrédients à la liste de courses.
+- Modifier le nombre de portions.
+- Enregistrer une note.
+- Signaler une erreur.
+
+---
+
+# PARTIE 11 — PLANIFICATEUR DE MENUS
+
+Fonctions :
+
+- Calendrier hebdomadaire.
+- Attribution des recettes aux repas.
+- Modification des menus.
+- Suggestions de recettes.
+- Substitutions.
+- Répétition d'un repas.
+- Création de menus personnalisés.
+- Génération de liste de courses.
+- Export PDF.
+
+La cliente doit pouvoir adapter les propositions à son budget, sa culture alimentaire, ses disponibilités et ses préférences.
+
+---
+
+# PARTIE 12 — LISTE DE COURSES
+
+La liste de courses est générée à partir des menus choisis.
+
+Fonctions :
+
+- Regroupement des ingrédients.
+- Catégories de produits.
+- Quantités estimatives.
+- Modification manuelle.
+- Ajout d'éléments libres.
+- Suppression.
+- Cases à cocher.
+- Export ou partage.
+
+Catégories :
+- Fruits et légumes.
+- Féculents.
+- Protéines.
+- Produits laitiers ou alternatives.
+- Épicerie.
+- Assaisonnements.
+- Autres.
+
+---
+
+# PARTIE 13 — MODULE SPORT ET ACTIVITÉ PHYSIQUE
+
+## 13.1. Bibliothèque sportive
+
+Catégories :
+
+- Débutante.
+- Renforcement musculaire.
+- Mobilité.
+- Étirements.
+- Marche.
+- Activités à domicile.
+- Activités sans matériel.
+- Séances courtes.
+- Récupération.
+
+## 13.2. Fiche exercice
+
+Chaque exercice comprend :
+
+- Nom.
+- Vidéo ou illustration.
+- Description.
+- Instructions.
+- Durée ou répétitions.
+- Niveau.
+- Matériel.
+- Variantes.
+- Précautions.
+- Erreurs fréquentes.
+
+## 13.3. Programme sportif
+
+L'application doit permettre :
+
+- Création de calendriers sportifs.
+- Sélection de séances.
+- Adaptation du niveau.
+- Suivi des séances terminées.
+- Historique.
+- Jours de récupération.
+- Remplacement d'une séance.
+
+## 13.4. Sécurité
+
+Chaque activité doit être validée par un professionnel qualifié.
+
+Prévoir :
+- Alternatives moins exigeantes.
+- Arrêt en cas de douleur ou de symptômes inhabituels.
+- Avertissements adaptés.
+- Orientation vers un professionnel de santé en cas de doute.
+- Parcours spécifique lorsque certaines situations nécessitent une précaution particulière.
+
+Aucun programme post-partum ou de rééducation ne doit être proposé sans validation adaptée.
+
+---
+
+# PARTIE 14 — ROUTINE QUOTIDIENNE
+
+## 14.1. Routine du matin
+
+- Message d'accueil.
+- Point personnel sur l'énergie.
+- Conseil quotidien.
+- Définition d'une intention.
+- Habitudes sélectionnées.
+
+## 14.2. Routine de journée
+
+- Rappels personnalisés.
+- Consultation des repas.
+- Activité prévue.
+- Pause bien-être.
+- Mission quotidienne.
+
+## 14.3. Routine du soir
+
+- Bilan personnel.
+- Journal.
+- Petite victoire.
+- Préparation de la journée suivante.
+- Message d'encouragement.
+
+## 14.4. Personnalisation
+
+La cliente peut :
+- Activer ou désactiver les rappels.
+- Modifier les horaires.
+- Supprimer une habitude.
+- Ajouter une habitude.
+- Définir une fréquence.
+- Mettre une routine en pause.
+
+Les rappels doivent être configurables et non culpabilisants.
+
+---
+
+# PARTIE 15 — SUIVI DES HABITUDES ET JOURNAL
+
+## 15.1. Habitudes
+
+Exemples :
+- Préparer ses repas.
+- Prendre une pause.
+- Faire une activité physique.
+- Prendre le temps de manger.
+- Suivre une routine de sommeil.
+- Réaliser un exercice de respiration.
+- Faire son bilan.
+
+## 15.2. Tracker
+
+Fonctions :
+- Vue quotidienne.
+- Vue hebdomadaire.
+- Vue mensuelle.
+- Historique.
+- Statistiques.
+- Modification des habitudes.
+
+## 15.3. Journal personnel
+
+Champs :
+- Date.
+- Humeur facultative.
+- Énergie ressentie.
+- Réflexions.
+- Difficultés.
+- Petite victoire.
+- Notes libres.
+
+Les entrées sont privées par défaut.
+
+---
+
+# PARTIE 16 — PROGRAMME STRUCTURÉ SUR 12 SEMAINES
+
+Le contenu doit être organisé en trois phases.
+
+## PHASE 1 : REPRENDRE LE CONTRÔLE — SEMAINES 1 À 4
+
+Objectif : comprendre ses habitudes et créer les premières routines.
+
+Semaine 1 : découvrir son point de départ.
+Semaine 2 : comprendre les bases de l'alimentation équilibrée.
+Semaine 3 : apprendre à composer ses repas.
+Semaine 4 : organiser ses repas et ses premières activités.
+
+## PHASE 2 : CONSTRUIRE DE NOUVELLES HABITUDES — SEMAINES 5 À 8
+
+Objectif : développer une meilleure régularité.
+
+Semaine 5 : mieux organiser ses courses.
+Semaine 6 : découvrir et pratiquer de nouvelles recettes.
+Semaine 7 : développer progressivement sa condition physique.
+Semaine 8 : comprendre les obstacles et les périodes de démotivation.
+
+## PHASE 3 : DEVENIR AUTONOME — SEMAINES 9 À 12
+
+Objectif : consolider les apprentissages.
+
+Semaine 9 : personnaliser ses routines.
+Semaine 10 : apprendre à gérer les imprévus.
+Semaine 11 : construire son organisation personnelle.
+Semaine 12 : faire le bilan et préparer la suite.
+
+## Contenu de chaque semaine
+
+Chaque semaine doit contenir :
+
+- Un objectif pédagogique.
+- Une vidéo ou leçon.
+- Un support PDF.
+- Une mission.
+- Une action alimentaire.
+- Une activité physique adaptée.
+- Une habitude à travailler.
+- Un conseil motivationnel.
+- Un bilan hebdomadaire.
+
+Le contenu doit être disponible progressivement ou selon un calendrier configurable.
+
+---
+
+# PARTIE 17 — BIBLIOTHÈQUE DE CONTENUS
+
+L'administration doit permettre de créer et gérer les ressources.
+
+## Catégories
+
+1. Ebooks.
+2. Guides PDF.
+3. Templates.
+4. Recettes.
+5. Vidéos.
+6. Cours.
+7. Audios.
+8. Exercices.
+9. Articles.
+10. Fiches pratiques.
+
+## Fonctionnalités
+
+- Import de fichiers.
+- Catégorisation.
+- Recherche.
+- Tags.
+- Favoris.
+- Téléchargement selon les permissions.
+- Prévisualisation.
+- Attribution à une offre.
+- Programmation de publication.
+- Gestion des versions.
+- Archivage.
+
+Les fichiers payants doivent être stockés dans un espace privé et servis par des liens temporaires sécurisés.
+
+---
+
+# PARTIE 18 — COMMUNAUTÉ
+
+## 18.1. Fonctionnalités
+
+- Fil d'actualité.
+- Publications.
+- Commentaires.
+- Réactions.
+- Groupes.
+- Défis.
+- Annonces.
+- Événements.
+- Signalements.
+- Modération.
+- Profils communautaires.
+
+## 18.2. Groupes possibles
+
+- Communauté générale.
+- Débutantes.
+- Alimentation.
+- Activité physique.
+- Organisation.
+- Défis mensuels.
+- Groupe Premium.
+
+## 18.3. Règles
+
+- Respect.
+- Bienveillance.
+- Pas de harcèlement.
+- Pas de promesses médicales.
+- Pas de prescriptions dangereuses.
+- Pas de comparaison humiliante des corps.
+- Pas de promotion non autorisée.
+
+## 18.4. Modération
+
+Les administrateurs et modérateurs doivent pouvoir :
+- Supprimer une publication.
+- Masquer un commentaire.
+- Traiter un signalement.
+- Suspendre un membre.
+- Bloquer un compte.
+- Consulter l'historique de modération.
+
+---
+
+# PARTIE 19 — COACH IA SHAPELIFT
+
+## 19.1. Objectif
+
+Créer un assistant éducatif capable d'aider les clientes dans leur organisation et leur apprentissage.
+
+## 19.2. Cas d'utilisation
+
+- Trouver des idées de repas.
+- Adapter une recette aux ingrédients disponibles.
+- Organiser un menu.
+- Construire une liste de courses.
+- Expliquer des notions alimentaires.
+- Retrouver une ressource.
+- Organiser une semaine.
+- Encourager une cliente.
+- Proposer des alternatives d'organisation.
+- Expliquer les exercices disponibles dans le programme.
+
+## 19.3. Personnalisation
+
+L'assistant peut utiliser, avec autorisation et selon les besoins :
+
+- Le prénom.
+- Les préférences alimentaires.
+- Le niveau sportif déclaré.
+- Le temps disponible.
+- Le programme souscrit.
+- Les ressources accessibles.
+- Les habitudes sélectionnées.
+
+## 19.4. Garde-fous
+
+L'assistant ne doit pas :
+
+- Diagnostiquer une maladie.
+- Prescrire un traitement.
+- Remplacer un diététicien ou médecin.
+- Recommander des restrictions alimentaires extrêmes.
+- Encourager une perte de poids rapide.
+- Donner des conseils médicaux personnalisés.
+- Proposer des exercices malgré une contre-indication déclarée.
+- Encourager des comportements alimentaires dangereux.
+
+En cas de question médicale, de symptômes inquiétants ou de situation complexe, il doit orienter la cliente vers un professionnel de santé.
+
+## 19.5. Administration de l'IA
+
+- Modification des instructions.
+- Gestion des modèles.
+- Gestion des limites d'utilisation.
+- Consultation des statistiques.
+- Gestion des coûts.
+- Journalisation minimisée.
+- Gestion des signalements.
+- Désactivation du service.
+
+Les conversations privées ne doivent pas être visibles par défaut par les administrateurs.
+
+---
+
+# PARTIE 20 — ACCOMPAGNEMENT PREMIUM
+
+## 20.1. Calendrier
+
+- Création de rendez-vous.
+- Attribution d'un intervenant.
+- Choix des créneaux.
+- Confirmation.
+- Annulation.
+- Report.
+- Rappels.
+
+## 20.2. Espace professionnel
+
+- Liste des clientes assignées.
+- Calendrier.
+- Fiche de suivi autorisée.
+- Notes professionnelles.
+- Documents partagés.
+- Compte rendu de rendez-vous.
+
+## 20.3. Gestion des accès
+
+Un professionnel ne peut consulter que les clientes qui lui sont assignées et les informations nécessaires à sa mission.
+
+Les interventions nutritionnelles ou sportives individualisées doivent être réalisées dans les limites des qualifications et autorisations professionnelles applicables.
+
+---
+
+# PARTIE 21 — SYSTÈME DE PAIEMENT ET ABONNEMENT
+
+## 21.1. Parcours d'achat
+
+1. Choix de l'offre.
+2. Création ou connexion au compte.
+3. Affichage du récapitulatif.
+4. Choix du moyen de paiement.
+5. Paiement.
+6. Vérification du statut.
+7. Création de la souscription ou commande.
+8. Attribution des permissions.
+9. Email de confirmation.
+10. Accès au programme.
+
+## 21.2. Moyens de paiement
+
+Le système doit pouvoir intégrer plusieurs prestataires selon les pays et les devises disponibles.
+
+Prévoir une architecture compatible avec :
+- Cartes bancaires.
+- Moyens de paiement locaux.
+- Mobile Money lorsque disponible.
+- Prestataires spécialisés dans les paiements internationaux.
+
+La sélection définitive des prestataires doit être validée selon les pays d'enregistrement de l'entreprise, les pays des clientes, les devises et les règles de conformité.
+
+## 21.3. Gestion des paiements
+
+- Paiement réussi.
+- Paiement en attente.
+- Paiement échoué.
+- Paiement remboursé.
+- Paiement partiellement remboursé.
+- Renouvellement.
+- Annulation.
+- Expiration.
+
+## 21.4. Sécurité
+
+Les notifications de paiement doivent être vérifiées côté serveur à partir des webhooks du prestataire.
+
+Ne jamais activer une offre sur la seule base d'une page de retour de paiement ou d'une capture d'écran envoyée par la cliente.
+
+Toutes les opérations doivent être idempotentes afin d'éviter les doubles activations.
+
+---
+
+# PARTIE 22 — ESPACE ADMINISTRATEUR
+
+L'administration est le centre de pilotage de SHAPELIFT.
+
+## 22.1. Dashboard
+
+Afficher :
+
+- Chiffre d'affaires.
+- Nombre de commandes.
+- Nombre de clientes.
+- Nouvelles inscriptions.
+- Offres les plus vendues.
+- Abonnements actifs.
+- Paiements en attente.
+- Paiements échoués.
+- Remboursements.
+- Taux de renouvellement.
+- Utilisation de l'application.
+- Activité communautaire.
+
+## 22.2. Gestion des clientes
+
+- Liste.
+- Recherche.
+- Filtres.
+- Profil.
+- Commandes.
+- Souscriptions.
+- Accès.
+- Historique de support.
+- Statut du compte.
+- Export autorisé.
+- Suppression selon la politique de conservation.
+
+## 22.3. Gestion des offres
+
+- Création.
+- Modification.
+- Tarification.
+- Durée.
+- Permissions.
+- Promotions.
+- Activation.
+- Désactivation.
+
+## 22.4. Gestion des programmes
+
+- Création des parcours.
+- Organisation des semaines.
+- Ajout des leçons.
+- Ajout des exercices.
+- Ajout des missions.
+- Planification.
+- Publication.
+- Archivage.
+
+## 22.5. Gestion des contenus
+
+- Ebooks.
+- Recettes.
+- Vidéos.
+- Audios.
+- Templates.
+- Formations.
+- Articles.
+- Documents Premium.
+
+## 22.6. Gestion des clientes Premium
+
+- Affectation des professionnels.
+- Gestion des rendez-vous.
+- Suivi des prestations.
+- Historique.
+- Notifications.
+
+## 22.7. Gestion communautaire
+
+- Membres.
+- Groupes.
+- Publications.
+- Signalements.
+- Modération.
+- Défis.
+- Événements.
+
+## 22.8. Gestion marketing
+
+- Codes promotionnels.
+- Campagnes email.
+- Newsletter.
+- Pages promotionnelles.
+- Programmes de parrainage.
+- Codes d'affiliation.
+- Suivi des conversions.
+
+## 22.9. Paramètres
+
+- Identité de marque.
+- Coordonnées.
+- Devises.
+- Langues.
+- Fuseaux horaires.
+- Prestataires.
+- Emails.
+- Notifications.
+- Rôles.
+- Permissions.
+- Journal d'audit.
+
+---
+
+# PARTIE 23 — RÔLES ET PERMISSIONS
+
+Le système doit fonctionner avec un contrôle d'accès par rôle et par ressource.
+
+## 23.1. Super administrateur
+
+Accès complet :
+- Paramètres globaux.
+- Utilisateurs.
+- Paiements.
+- Offres.
+- Contenus.
+- Permissions.
+- Statistiques.
+- Journal d'audit.
+
+## 23.2. Administrateur
+
+Gestion opérationnelle :
+- Clientes.
+- Commandes.
+- Programmes.
+- Contenus.
+- Support.
+- Marketing selon autorisation.
+
+## 23.3. Responsable de contenu
+
+- Création des ebooks.
+- Gestion des recettes.
+- Gestion des vidéos.
+- Gestion des formations.
+- Publication des contenus.
+
+## 23.4. Diététicien ou professionnel de nutrition
+
+- Consultation des clientes assignées.
+- Gestion des prestations autorisées.
+- Validation des contenus relevant de ses compétences.
+- Consultation des informations nécessaires à sa mission.
+
+## 23.5. Coach sportif
+
+- Gestion des programmes sportifs.
+- Validation des séances.
+- Consultation des clientes assignées.
+- Suivi des rendez-vous autorisés.
+
+## 23.6. Modérateur
+
+- Gestion des publications.
+- Signalements.
+- Commentaires.
+- Sanctions communautaires.
+
+## 23.7. Support client
+
+- Gestion des demandes.
+- Consultation des commandes nécessaires.
+- Assistance à la connexion.
+- Assistance au paiement.
+- Aucune modification libre des données sensibles.
+
+## 23.8. Cliente
+
+- Accès à ses propres informations.
+- Accès aux offres souscrites.
+- Accès aux contenus autorisés.
+- Gestion de ses préférences.
+- Gestion de ses données.
+
+## 23.9. Visiteur
+
+- Consultation des pages publiques.
+- Consultation des offres.
+- Création de compte.
+- Achat.
+
+---
+
+# PARTIE 24 — ARCHITECTURE TECHNIQUE
+
+## 24.1. Architecture recommandée
+
+Construire une application web responsive et évolutive.
+
+### Frontend
+
+- Next.js.
+- React.
+- TypeScript.
+- Tailwind CSS.
+- Framer Motion.
+- Bibliothèque de composants accessible.
+
+### Backend
+
+- API sécurisée.
+- Logique métier côté serveur.
+- Validation des données.
+- Gestion des permissions.
+- Gestion des webhooks.
+- Services de notifications.
+
+### Base de données
+
+- PostgreSQL.
+- Supabase comme solution possible.
+- Row Level Security.
+- Migrations versionnées.
+
+### Authentification
+
+- Supabase Auth ou service équivalent.
+- Vérification email.
+- Réinitialisation de mot de passe.
+- Sessions sécurisées.
+
+### Stockage
+
+- Stockage privé.
+- Fichiers accessibles par permissions.
+- URLs temporaires.
+- Sauvegardes.
+
+### Hébergement
+
+Choisir une infrastructure compatible avec les exigences de disponibilité, de sécurité et de localisation des données.
+
+### Application mobile
+
+Commencer avec une PWA installable.
+
+Une application iOS et Android native pourra être développée dans une deuxième phase si les usages le justifient.
+
+## 24.2. Principes d'architecture
+
+- Séparation frontend/backend.
+- Permissions contrôlées côté serveur.
+- Gestion centralisée des droits.
+- API documentée.
+- Base de données relationnelle.
+- Services modulaires.
+- Journalisation des opérations importantes.
+- Tests automatisés.
+- Environnements distincts : développement, préproduction et production.
+
+---
+
+# PARTIE 25 — MODÈLE DE DONNÉES ET BASE DE DONNÉES
+
+Les tables ci-dessous constituent le modèle initial recommandé.
+
+Toutes les tables doivent posséder des identifiants uniques, des dates de création et, lorsque pertinent, des dates de modification.
+
+Les relations sensibles doivent être contrôlées par des politiques de sécurité au niveau de la base de données.
+
+## 25.1. Utilisateurs et profils
+
+### users
+- id
+- email
+- auth_provider_id
+- account_status
+- created_at
+- updated_at
+
+### profiles
+- id
+- user_id
+- first_name
+- country
+- timezone
+- language
+- avatar_url
+- created_at
+- updated_at
+
+### user_preferences
+- id
+- user_id
+- notification_preferences
+- food_preferences
+- activity_preferences
+- available_time
+- created_at
+- updated_at
+
+### user_roles
+- id
+- user_id
+- role_id
+- created_at
+
+### roles
+- id
+- name
+- description
+
+### permissions
+- id
+- code
+- description
+
+### role_permissions
+- role_id
+- permission_id
+
+## 25.2. Offres et ventes
+
+### products
+- id
+- name
+- slug
+- description
+- product_type
+- status
+- created_at
+
+### plans
+- id
+- product_id
+- name
+- price
+- currency
+- duration_days
+- billing_type
+- is_active
+
+### features
+- id
+- code
+- name
+- description
+
+### plan_features
+- id
+- plan_id
+- feature_id
+- configuration
+
+### orders
+- id
+- user_id
+- order_number
+- total_amount
+- currency
+- status
+- created_at
+
+### order_items
+- id
+- order_id
+- plan_id
+- unit_price
+- quantity
+
+### payments
+- id
+- order_id
+- provider
+- provider_reference
+- amount
+- currency
+- status
+- paid_at
+- created_at
+
+### subscriptions
+- id
+- user_id
+- plan_id
+- status
+- start_at
+- end_at
+- auto_renew
+- provider_subscription_id
+
+### access_grants
+- id
+- user_id
+- feature_id
+- source_type
+- source_id
+- start_at
+- end_at
+- status
+
+### coupons
+- id
+- code
+- discount_type
+- discount_value
+- start_at
+- end_at
+- usage_limit
+- status
+
+### coupon_redemptions
+- id
+- coupon_id
+- user_id
+- order_id
+- redeemed_at
+
+## 25.3. Programmes pédagogiques
+
+### programs
+- id
+- name
+- slug
+- description
+- duration_days
+- status
+- version
+
+### program_phases
+- id
+- program_id
+- name
+- order_index
+- description
+
+### program_weeks
+- id
+- phase_id
+- week_number
+- title
+- objective
+- description
+
+### lessons
+- id
+- week_id
+- title
+- content
+- media_url
+- lesson_type
+- order_index
+- status
+
+### program_enrollments
+- id
+- user_id
+- program_id
+- start_at
+- end_at
+- status
+
+### lesson_progress
+- id
+- enrollment_id
+- lesson_id
+- status
+- completed_at
+
+### daily_tasks
+- id
+- week_id
+- title
+- description
+- task_type
+- order_index
+
+### task_completions
+- id
+- user_id
+- task_id
+- completion_date
+- status
+
+## 25.4. Nutrition
+
+### foods
+- id
+- name
+- category
+- serving_unit
+- nutritional_data
+- data_source
+- verified_at
+
+### meals
+- id
+- user_id
+- meal_date
+- meal_type
+- notes
+- photo_path
+- created_at
+
+### meal_items
+- id
+- meal_id
+- food_id
+- quantity
+- unit
+- notes
+
+### recipes
+- id
+- title
+- slug
+- description
+- image_path
+- preparation_time
+- cooking_time
+- servings
+- difficulty
+- instructions
+- nutrition_data
+- status
+
+### recipe_ingredients
+- id
+- recipe_id
+- food_id
+- quantity
+- unit
+- notes
+
+### recipe_favorites
+- id
+- user_id
+- recipe_id
+- created_at
+
+### meal_plans
+- id
+- user_id
+- title
+- week_start
+- created_at
+
+### meal_plan_items
+- id
+- meal_plan_id
+- recipe_id
+- scheduled_date
+- meal_type
+- servings
+
+### shopping_lists
+- id
+- user_id
+- meal_plan_id
+- title
+- created_at
+
+### shopping_list_items
+- id
+- shopping_list_id
+- name
+- quantity
+- unit
+- category
+- is_checked
+
+## 25.5. Sport
+
+### exercises
+- id
+- title
+- description
+- video_path
+- difficulty
+- equipment
+- precautions
+- duration
+- status
+
+### workout_programs
+- id
+- title
+- description
+- level
+- duration_weeks
+- status
+
+### workout_sessions
+- id
+- workout_program_id
+- title
+- duration
+- description
+- order_index
+
+### workout_exercises
+- id
+- workout_session_id
+- exercise_id
+- repetitions
+- sets
+- duration
+- order_index
+
+### workout_logs
+- id
+- user_id
+- workout_session_id
+- completed_at
+- perceived_effort
+- notes
+
+## 25.6. Habitudes et journal
+
+### habits
+- id
+- user_id
+- title
+- frequency
+- active
+- created_at
+
+### habit_logs
+- id
+- habit_id
+- completion_date
+- status
+- notes
+
+### journal_entries
+- id
+- user_id
+- entry_date
+- mood
+- energy_level
+- content
+- visibility
+- created_at
+
+### weekly_reviews
+- id
+- user_id
+- week_start
+- achievements
+- difficulties
+- reflections
+- next_week_goals
+
+## 25.7. Communauté
+
+### community_groups
+- id
+- name
+- description
+- access_level
+- status
+
+### group_members
+- id
+- group_id
+- user_id
+- joined_at
+- status
+
+### posts
+- id
+- user_id
+- group_id
+- content
+- media_path
+- status
+- created_at
+
+### comments
+- id
+- post_id
+- user_id
+- content
+- created_at
+
+### reactions
+- id
+- user_id
+- post_id
+- reaction_type
+
+### reports
+- id
+- reporter_id
+- target_type
+- target_id
+- reason
+- status
+- created_at
+
+### moderation_actions
+- id
+- moderator_id
+- target_type
+- target_id
+- action
+- reason
+- created_at
+
+## 25.8. Coach IA
+
+### ai_conversations
+- id
+- user_id
+- created_at
+- status
+
+### ai_messages
+- id
+- conversation_id
+- role
+- content
+- created_at
+
+### ai_usage
+- id
+- user_id
+- model
+- input_tokens
+- output_tokens
+- cost_estimate
+- created_at
+
+Les données de conversation doivent bénéficier d'une politique de conservation limitée et d'un contrôle d'accès strict.
+
+## 25.9. Accompagnement Premium
+
+### professionals
+- id
+- user_id
+- specialty
+- qualifications
+- status
+
+### client_assignments
+- id
+- client_id
+- professional_id
+- assignment_type
+- start_at
+- end_at
+- status
+
+### appointments
+- id
+- client_id
+- professional_id
+- start_at
+- end_at
+- status
+- meeting_url
+
+### appointment_notes
+- id
+- appointment_id
+- author_id
+- content
+- created_at
+
+### support_tickets
+- id
+- user_id
+- subject
+- description
+- status
+- priority
+- assigned_to
+- created_at
+
+## 25.10. Administration et conformité
+
+### notifications
+- id
+- user_id
+- type
+- title
+- body
+- read_at
+- created_at
+
+### notification_preferences
+- id
+- user_id
+- channel
+- enabled
+- configuration
+
+### consent_records
+- id
+- user_id
+- consent_type
+- version
+- accepted_at
+- withdrawn_at
+
+### audit_logs
+- id
+- actor_id
+- action
+- entity_type
+- entity_id
+- metadata
+- created_at
+
+### deletion_requests
+- id
+- user_id
+- request_type
+- status
+- requested_at
+- completed_at
+
+### content_categories
+- id
+- name
+- slug
+
+### content_assets
+- id
+- title
+- description
+- asset_type
+- storage_path
+- category_id
+- status
+
+### content_access
+- id
+- asset_id
+- plan_id
+- access_type
+
+### testimonials
+- id
+- user_id
+- content
+- display_name
+- authorization_status
+- publication_status
+
+---
+
+# PARTIE 26 — RELATIONS PRINCIPALES
+
+- Un utilisateur possède un profil.
+- Un utilisateur peut avoir plusieurs commandes.
+- Une commande possède un ou plusieurs articles.
+- Une commande peut posséder plusieurs événements de paiement.
+- Un utilisateur peut avoir plusieurs souscriptions au cours du temps.
+- Une souscription donne accès à des fonctionnalités.
+- Une cliente peut être inscrite à plusieurs programmes selon les droits.
+- Un programme contient des phases.
+- Une phase contient des semaines.
+- Une semaine contient des leçons et missions.
+- Une cliente possède des journaux alimentaires.
+- Un repas contient plusieurs aliments.
+- Une recette contient plusieurs ingrédients.
+- Un menu contient plusieurs repas planifiés.
+- Un programme sportif contient plusieurs séances.
+- Une séance contient plusieurs exercices.
+- Une cliente possède des habitudes et leurs historiques.
+- Une publication appartient à un membre et éventuellement à un groupe.
+- Un professionnel peut être assigné à plusieurs clientes.
+- Un administrateur possède des permissions déterminées.
+
+---
+
+# PARTIE 27 — SÉCURITÉ ET PROTECTION DES DONNÉES
+
+La plateforme doit être conçue selon le principe de confidentialité dès la conception.
+
+## 27.1. Sécurité technique
+
+- HTTPS obligatoire.
+- Protection contre les injections.
+- Protection contre les attaques courantes.
+- Validation serveur des données.
+- Contrôle d'accès systématique.
+- Politiques RLS.
+- Stockage privé.
+- Sauvegardes régulières.
+- Journal d'audit.
+- Protection des webhooks.
+- Gestion sécurisée des secrets.
+- Limitation des requêtes.
+- Gestion des incidents.
+
+## 27.2. Données personnelles
+
+Les données relatives à la santé, lorsqu'elles sont collectées, nécessitent une protection renforcée.
+
+Prévoir :
+- Minimisation des données.
+- Consentement lorsque requis.
+- Information transparente.
+- Durées de conservation définies.
+- Accès limité.
+- Export des données.
+- Suppression des données selon les obligations légales.
+- Gestion des demandes des personnes.
+- Encadrement des sous-traitants.
+
+Pour les clientes européennes, étudier les obligations du RGPD, notamment les règles relatives aux données de santé.
+
+Pour les clientes africaines, vérifier les législations de protection des données applicables dans chaque pays ciblé.
+
+## 27.3. Séparation des données
+
+Une cliente ne peut jamais accéder aux données d'une autre cliente.
+
+Un professionnel ne peut consulter que les informations autorisées relatives aux clientes qui lui sont assignées.
+
+Un modérateur ne doit pas accéder aux journaux alimentaires ou personnels privés.
+
+Un administrateur technique ne doit pas disposer d'un accès libre et permanent à toutes les données sensibles.
+
+---
+
+# PARTIE 28 — DESIGN ET IDENTITÉ VISUELLE
+
+## 28.1. Positionnement graphique
+
+L'application doit être :
+
+- Féminine sans être stéréotypée.
+- Moderne.
+- Premium mais accessible.
+- Apaisante.
+- Motivée par la progression.
+- Simple à utiliser.
+- Très lisible sur mobile.
+
+## 28.2. Palette recommandée
+
+- Vert profond : #07452C.
+- Vert moyen : #1B6849.
+- Corail : #E8774E.
+- Crème : #FBFCF6.
+- Vert clair : #E4F0E4.
+- Blanc : #FFFFFF.
+
+## 28.3. Typographie
+
+- Titres : Poppins.
+- Textes : Lato.
+
+## 28.4. Expérience utilisateur
+
+- Mobile-first.
+- Navigation simple.
+- Boutons accessibles.
+- Peu de distractions.
+- Temps de chargement rapide.
+- Interface responsive.
+- Contraste suffisant.
+- États de chargement.
+- Messages d'erreur compréhensibles.
+- Compatibilité clavier et lecteurs d'écran.
+
+## 28.5. Navigation principale de l'application
+
+1. Accueil.
+2. Aujourd'hui.
+3. Alimentation.
+4. Activité.
+5. Progression.
+6. Communauté.
+7. Bibliothèque.
+8. Profil.
+
+Sur mobile, prévoir une navigation inférieure compacte et un accès aux autres modules via un menu.
+
+---
+
+# PARTIE 29 — NOTIFICATIONS ET AUTOMATISATIONS
+
+## 29.1. Notifications clientes
+
+- Bienvenue.
+- Confirmation d'achat.
+- Activation du compte.
+- Nouveau module disponible.
+- Rappel facultatif de routine.
+- Rappel de rendez-vous.
+- Bilan hebdomadaire.
+- Défi disponible.
+- Renouvellement.
+- Expiration de l'accès.
+
+## 29.2. Emails transactionnels
+
+- Confirmation de commande.
+- Reçu de paiement.
+- Échec de paiement.
+- Réinitialisation de mot de passe.
+- Activation de compte.
+- Confirmation de rendez-vous.
+- Confirmation d'annulation.
+- Demande de suppression de compte.
+
+## 29.3. Automatisations
+
+Exemples :
+
+Lorsqu'un paiement est confirmé :
+- Enregistrer la transaction.
+- Activer les droits.
+- Inscrire la cliente au programme.
+- Envoyer un email.
+- Créer la date de fin d'accès.
+
+Lorsqu'une cliente termine une semaine :
+- Afficher le bilan.
+- Débloquer la suite selon le calendrier.
+- Proposer le prochain module.
+
+Lorsqu'un abonnement arrive à expiration :
+- Envoyer une notification.
+- Afficher les possibilités de renouvellement.
+- Conserver les données selon la politique définie.
+
+---
+
+# PARTIE 30 — SEO ET ACQUISITION
+
+Le site public doit être optimisé pour l'acquisition organique.
+
+Fonctions :
+- URLs lisibles.
+- Balises SEO.
+- Sitemap.
+- Robots.txt.
+- Données structurées.
+- Optimisation des images.
+- Pages rapides.
+- Articles de blog.
+- Liens internes.
+- Pages adaptées aux appareils mobiles.
+
+Thématiques éditoriales :
+- Comment mieux organiser son alimentation.
+- Comment reprendre le sport progressivement.
+- Comment construire une routine.
+- Comment planifier ses repas.
+- Comment maintenir de nouvelles habitudes.
+- Comment retrouver de la régularité.
+
+Les contenus doivent rester éducatifs et ne pas prétendre remplacer une consultation médicale.
+
+---
+
+# PARTIE 31 — ANALYTICS ET INDICATEURS DE PERFORMANCE
+
+## 31.1. Indicateurs commerciaux
+
+- Visiteurs.
+- Inscriptions.
+- Conversion.
+- Commandes.
+- Chiffre d'affaires.
+- Panier moyen.
+- Répartition par offre.
+- Taux de remboursement.
+- Renouvellements.
+- Valeur client.
+
+## 31.2. Indicateurs d'utilisation
+
+- Activation.
+- Connexions.
+- Utilisation des modules.
+- Leçons consultées.
+- Recettes favorites.
+- Menus créés.
+- Séances enregistrées.
+- Habitudes suivies.
+- Bilans complétés.
+
+## 31.3. Indicateurs d'accompagnement
+
+- Satisfaction.
+- Taux de fin de programme.
+- Difficultés signalées.
+- Participation communautaire.
+- Rendez-vous réalisés.
+- Demandes de support.
+- Retours des clientes.
+
+Les statistiques doivent être agrégées autant que possible et ne pas exposer les données individuelles sans autorisation.
+
+---
+
+# PARTIE 32 — EXIGENCES NON FONCTIONNELLES
+
+## Performance
+
+- Chargement rapide des pages.
+- Images optimisées.
+- Chargement différé des contenus lourds.
+- Mise en cache appropriée.
+- Pagination des historiques.
+
+## Disponibilité
+
+- Infrastructure supervisée.
+- Alertes en cas d'incident.
+- Sauvegardes.
+- Procédures de restauration.
+
+## Évolutivité
+
+- Architecture modulaire.
+- API réutilisable.
+- Gestion multi-pays.
+- Gestion multi-devises.
+- Possibilité d'ajouter des langues.
+- Possibilité d'ajouter de nouvelles offres.
+
+## Compatibilité
+
+- Chrome.
+- Safari.
+- Firefox.
+- Edge.
+- Android.
+- iOS.
+
+## Accessibilité
+
+Viser les bonnes pratiques WCAG 2.2 niveau AA pour les parcours essentiels.
+
+---
+
+# PARTIE 33 — PARCOURS UTILISATEURS
+
+## Parcours A : visiteuse qui découvre SHAPELIFT
+
+1. Arrive sur la page d'accueil.
+2. Découvre la méthode.
+3. Consulte les offres.
+4. Consulte la page de l'application.
+5. Choisit une formule.
+6. Crée son compte.
+7. Effectue son paiement.
+8. Accède à son programme.
+
+## Parcours B : nouvelle cliente ESSENTIEL
+
+1. Reçoit son email de confirmation.
+2. Se connecte.
+3. Découvre ses ebooks.
+4. Télécharge ses templates.
+5. Consulte son programme de 30 jours.
+6. Suit ses premières missions.
+7. Consulte son historique.
+
+## Parcours C : nouvelle cliente TRANSFORMATION
+
+1. Effectue son paiement.
+2. Active son compte.
+3. Réalise son onboarding.
+4. Accède au programme de 12 semaines.
+5. Consulte son tableau de bord.
+6. Suit ses routines.
+7. Enregistre ses repas.
+8. Consulte les recettes.
+9. Planifie ses menus.
+10. Réalise ses séances.
+11. Participe aux défis.
+12. Complète ses bilans.
+13. Termine son programme.
+14. Découvre l'offre Club.
+
+## Parcours D : cliente PREMIUM
+
+1. Souscrit à Premium.
+2. Réalise son onboarding.
+3. Accède à l'application.
+4. Consulte les disponibilités.
+5. Réserve un rendez-vous.
+6. Échange avec son professionnel assigné.
+7. Reçoit les éléments autorisés de suivi.
+8. Réalise ses bilans.
+9. Termine son programme.
+
+## Parcours E : administrateur
+
+1. Se connecte à l'administration.
+2. Consulte le dashboard.
+3. Gère les offres.
+4. Consulte les ventes.
+5. Vérifie les paiements.
+6. Gère les clientes.
+7. Ajoute les ressources.
+8. Organise les programmes.
+9. Supervise la communauté.
+10. Consulte les indicateurs.
+
+## Parcours F : professionnel
+
+1. Se connecte.
+2. Consulte ses clientes assignées.
+3. Consulte les informations autorisées.
+4. Prépare un rendez-vous.
+5. Réalise la prestation.
+6. Ajoute un compte rendu.
+7. Planifie le suivi si nécessaire.
+
+---
+
+# PARTIE 34 — CRITÈRES DE VALIDATION
+
+Le projet ne doit être déclaré prêt que si les points suivants sont vérifiés.
+
+## Site public
+
+- Toutes les pages sont accessibles.
+- Les offres sont correctement affichées.
+- Les liens fonctionnent.
+- Les formulaires fonctionnent.
+- Le site est responsive.
+- Les pages légales sont accessibles.
+
+## Authentification
+
+- Création de compte fonctionnelle.
+- Connexion fonctionnelle.
+- Mot de passe oublié fonctionnel.
+- Sessions sécurisées.
+
+## Paiement
+
+- Paiement confirmé correctement.
+- Paiement échoué correctement traité.
+- Aucun accès attribué sans confirmation.
+- Aucun double paiement ou double accès.
+- Remboursement correctement traité.
+
+## SaaS
+
+- Tableau de bord fonctionnel.
+- Droits d'accès respectés.
+- Suivi alimentaire fonctionnel.
+- Recettes consultables.
+- Menus modifiables.
+- Liste de courses fonctionnelle.
+- Activités enregistrables.
+- Habitudes modifiables.
+- Historique consultable.
+- Ressources protégées.
+
+## Communauté
+
+- Publications possibles.
+- Commentaires possibles.
+- Signalements possibles.
+- Modération opérationnelle.
+
+## Administration
+
+- Gestion des offres.
+- Gestion des contenus.
+- Gestion des clientes.
+- Gestion des permissions.
+- Gestion des paiements.
+- Gestion des professionnels.
+
+## Sécurité
+
+- Tests des politiques RLS.
+- Tests d'accès non autorisés.
+- Tests de protection des fichiers.
+- Tests de permissions.
+- Tests de suppression et d'export.
+- Sauvegardes vérifiées.
+
+---
+
+# PARTIE 35 — PHASAGE DE DÉVELOPPEMENT
+
+Le projet doit être développé progressivement.
+
+## PHASE 1 — FONDATIONS
+
+- Identité graphique.
+- Site public.
+- Authentification.
+- Base de données.
+- Gestion des offres.
+- Paiement.
+- Administration initiale.
+- Gestion des accès.
+
+## PHASE 2 — PROGRAMME
+
+- Structure des 12 semaines.
+- Ebooks.
+- Vidéos.
+- Bibliothèque.
+- Leçons.
+- Missions.
+- Progression.
+
+## PHASE 3 — APPLICATION DE SUIVI
+
+- Tableau de bord.
+- Alimentation.
+- Recettes.
+- Menus.
+- Courses.
+- Activités physiques.
+- Routine.
+- Habitudes.
+- Journal.
+
+## PHASE 4 — COMMUNAUTÉ ET PREMIUM
+
+- Communauté.
+- Défis.
+- Modération.
+- Calendrier.
+- Rendez-vous.
+- Espace professionnel.
+
+## PHASE 5 — INTELLIGENCE ET AUTOMATISATION
+
+- Coach IA.
+- Suggestions contextuelles.
+- Notifications avancées.
+- Automatisations.
+- Analyses d'utilisation.
+
+## PHASE 6 — OPTIMISATION
+
+- PWA avancée.
+- Fonctionnalités hors ligne limitées.
+- Optimisation des performances.
+- Amélioration de l'expérience.
+- Éventuelle application native.
+
+---
+
+# PARTIE 36 — LIVRABLES ATTENDUS DU DÉVELOPPEMENT
+
+Le prestataire doit livrer :
+
+1. Le site web public.
+2. L'application SaaS cliente.
+3. L'administration.
+4. L'espace professionnel.
+5. La base de données.
+6. Le système d'authentification.
+7. Le système de paiement.
+8. Le système de permissions.
+9. Les interfaces responsive.
+10. La documentation technique.
+11. La documentation d'administration.
+12. Les migrations de base de données.
+13. Les tests.
+14. La configuration des sauvegardes.
+15. Les procédures de déploiement.
+16. Le code source.
+17. Les accès et comptes techniques appartenant à SHAPELIFT.
+18. La documentation des intégrations externes.
+
+---
+
+# PARTIE 37 — PRIORITÉS DU PREMIER LANCEMENT
+
+Le premier lancement doit se concentrer sur les fonctionnalités qui apportent immédiatement une valeur réelle.
+
+### Indispensable pour la V1
+
+- Site web.
+- Trois offres.
+- Inscription et connexion.
+- Paiement et activation automatique.
+- Administration.
+- Tableau de bord cliente.
+- Programme de 12 semaines.
+- Bibliothèque d'ebooks et vidéos.
+- Suivi des habitudes.
+- Suivi alimentaire simple.
+- Recettes.
+- Programme sportif.
+- Routine quotidienne.
+- Bilans hebdomadaires.
+
+### À développer ensuite
+
+- Planification alimentaire avancée.
+- Liste de courses automatisée.
+- Communauté complète.
+- Espace professionnel.
+- Rendez-vous Premium.
+- Coach IA.
+- Application native.
+- Fonctionnalités hors ligne avancées.
+
+---
+
+# PARTIE 38 — RÉSULTAT FINAL ATTENDU
+
+SHAPELIFT doit devenir un écosystème numérique réunissant :
+
+- Un site web de présentation et de vente.
+- Trois offres d'accompagnement.
+- Un programme de remise en forme de 12 semaines.
+- Une bibliothèque de ressources pédagogiques.
+- Des ebooks et templates.
+- Un suivi alimentaire.
+- Un planificateur de repas.
+- Une bibliothèque de recettes.
+- Un suivi de l'activité physique.
+- Une routine quotidienne.
+- Un tracker d'habitudes.
+- Un journal personnel.
+- Une communauté.
+- Un coach IA éducatif.
+- Un accompagnement Premium.
+- Un système de paiement automatisé.
+- Un espace administrateur centralisé.
+
+**Positionnement final :**
+
+SHAPELIFT n'est pas simplement une application de perte de poids.
+
+C'est un écosystème d'accompagnement qui aide les femmes à mieux comprendre leurs habitudes, à prendre soin de leur alimentation, à bouger progressivement, à développer leur bien-être et à construire un mode de vie plus sain et durable.
+
+**Slogan proposé :**
+
+« SHAPELIFT — Chaque jour, un pas de plus vers une meilleure version de toi. »

@@ -2,8 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   Check,
+  Copy,
   Plus,
+  Printer,
   RefreshCw,
+  Share2,
   ShoppingBasket,
   Sparkles,
   Trash2,
@@ -68,6 +71,7 @@ export const MealPlannerView: React.FC<MealPlannerViewProps> = ({
   const [pickerSearch, setPickerSearch] = useState('');
   const [customItemInput, setCustomItemInput] = useState('');
   const [customAisle, setCustomAisle] = useState<ShoppingAisle>('Fruits & Légumes');
+  const [shareMsg, setShareMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!pickingSlot) return;
@@ -111,6 +115,12 @@ export const MealPlannerView: React.FC<MealPlannerViewProps> = ({
     const next = { ...slots };
     delete next[slotKey];
     await onSaveMealPlan(next);
+  };
+
+  const handleRepeatTomorrow = async (dayIdx: number, periodKey: 'matin' | 'midi' | 'soir', recipeId: string) => {
+    const nextDay = WEEK_DAYS[(dayIdx + 1) % WEEK_DAYS.length];
+    triggerHaptic('soft');
+    await onSaveMealPlan({ ...slots, [`${nextDay.key}_${periodKey}`]: recipeId });
   };
 
   const handleAutoSuggestWeek = async () => {
@@ -223,6 +233,38 @@ export const MealPlannerView: React.FC<MealPlannerViewProps> = ({
     );
   };
 
+  const handleShareShoppingList = async () => {
+    const lines: string[] = [`Liste de courses SHAPELIFT — Semaine ${weekKey}`, ''];
+    AISLES.forEach((aisle) => {
+      const items = groupedShopping[aisle];
+      if (items.length === 0) return;
+      lines.push(`• ${aisle}`);
+      items.forEach((it) => {
+        const mark = checkedKeys.includes(it.key) ? '[x]' : '[ ]';
+        lines.push(`  ${mark} ${it.label} (${it.detail})`);
+      });
+      lines.push('');
+    });
+    const text = lines.join('\n').trim();
+    try {
+      if (typeof navigator !== 'undefined' && navigator.share) {
+        await navigator.share({ title: 'Liste de courses SHAPELIFT', text });
+        setShareMsg('Liste partagée !');
+      } else {
+        await navigator.clipboard.writeText(text);
+        setShareMsg('Liste copiée dans le presse-papiers !');
+      }
+    } catch {
+      try {
+        await navigator.clipboard.writeText(text);
+        setShareMsg('Liste copiée dans le presse-papiers !');
+      } catch {
+        setShareMsg('Impossible de copier automatiquement.');
+      }
+    }
+    window.setTimeout(() => setShareMsg(null), 2500);
+  };
+
   return (
     <div className="space-y-6">
       {/* Header + Sub-mode toggle */}
@@ -264,25 +306,35 @@ export const MealPlannerView: React.FC<MealPlannerViewProps> = ({
 
       {subMode === 'menu' && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#E4F0E4]/70 dark:bg-[#0C291C] p-4 border border-[#07452C]/10 dark:border-[#E4F0E4]/10">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#E4F0E4]/70 dark:bg-[#0C291C] p-4 border border-[#07452C]/10 dark:border-[#E4F0E4]/10 no-print">
             <p className="text-xs sm:text-sm text-[#07452C]/80 dark:text-[#E4F0E4]/80">
               Choisis librement tes repas ou pré-remplis la semaine en un clic. Chaque recette ajoutée alimente ta liste de courses.
             </p>
-            <button
-              type="button"
-              onClick={handleAutoSuggestWeek}
-              className="min-h-[42px] rounded-xl bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] px-4 text-xs font-medium inline-flex items-center gap-1.5 shrink-0"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Composer une semaine type</span>
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="min-h-[42px] rounded-xl border border-[#07452C]/20 dark:border-[#E4F0E4]/20 px-3.5 text-xs font-medium inline-flex items-center gap-1.5"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Imprimer / PDF</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleAutoSuggestWeek}
+                className="min-h-[42px] rounded-xl bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] px-4 text-xs font-medium inline-flex items-center gap-1.5 shrink-0"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Composer une semaine type</span>
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {WEEK_DAYS.map((day) => (
+            {WEEK_DAYS.map((day, dayIdx) => (
               <div
                 key={day.key}
-                className="rounded-3xl bg-white/90 dark:bg-[#0C291C]/90 border border-[#07452C]/10 dark:border-[#E4F0E4]/12 p-5 space-y-3"
+                className="rounded-3xl bg-white/90 dark:bg-[#0C291C]/90 border border-[#07452C]/10 dark:border-[#E4F0E4]/12 p-5 space-y-3 print-break-avoid"
               >
                 <h3 className="text-base font-semibold">{day.label}</h3>
                 <div className="space-y-2">
@@ -314,7 +366,7 @@ export const MealPlannerView: React.FC<MealPlannerViewProps> = ({
                           )}
                         </div>
 
-                        <div className="flex items-center gap-1 shrink-0">
+                        <div className="flex items-center gap-1 shrink-0 no-print">
                           <button
                             type="button"
                             onClick={() => setPickingSlot(slotKey)}
@@ -334,14 +386,25 @@ export const MealPlannerView: React.FC<MealPlannerViewProps> = ({
                             )}
                           </button>
                           {recipe && (
-                            <button
-                              type="button"
-                              onClick={() => void handleClearSlot(slotKey)}
-                              className="min-h-[36px] min-w-[36px] rounded-xl text-[#07452C]/45 dark:text-[#E4F0E4]/45 hover:text-[#E8774E] flex items-center justify-center"
-                              aria-label="Retirer ce repas"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => void handleRepeatTomorrow(dayIdx, period.key, recipe.id)}
+                                className="min-h-[36px] min-w-[36px] rounded-xl text-[#07452C]/55 dark:text-[#E4F0E4]/55 hover:text-[#1B6849] flex items-center justify-center"
+                                title="Répéter demain"
+                                aria-label="Répéter ce repas demain"
+                              >
+                                <Copy className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleClearSlot(slotKey)}
+                                className="min-h-[36px] min-w-[36px] rounded-xl text-[#07452C]/45 dark:text-[#E4F0E4]/45 hover:text-[#E8774E] flex items-center justify-center"
+                                aria-label="Retirer ce repas"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
                           )}
                         </div>
                       </div>
@@ -356,10 +419,32 @@ export const MealPlannerView: React.FC<MealPlannerViewProps> = ({
 
       {subMode === 'courses' && (
         <div className="space-y-5">
+          {totalShoppingCount > 0 && (
+            <div className="flex flex-wrap items-center justify-end gap-2 no-print">
+              {shareMsg && <span className="text-xs font-medium text-[#1B6849] dark:text-[#E8774E]">{shareMsg}</span>}
+              <button
+                type="button"
+                onClick={() => void handleShareShoppingList()}
+                className="min-h-[40px] rounded-xl border border-[#07452C]/20 dark:border-[#E4F0E4]/20 px-3.5 text-xs font-medium inline-flex items-center gap-1.5"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>Partager / Copier</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="min-h-[40px] rounded-xl border border-[#07452C]/20 dark:border-[#E4F0E4]/20 px-3.5 text-xs font-medium inline-flex items-center gap-1.5"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Imprimer / PDF</span>
+              </button>
+            </div>
+          )}
+
           {/* Quick add custom item */}
           <form
             onSubmit={handleAddCustomItem}
-            className="rounded-3xl bg-white/90 dark:bg-[#0C291C]/90 border border-[#07452C]/10 dark:border-[#E4F0E4]/12 p-4 flex flex-col sm:flex-row gap-2.5"
+            className="rounded-3xl bg-white/90 dark:bg-[#0C291C]/90 border border-[#07452C]/10 dark:border-[#E4F0E4]/12 p-4 flex flex-col sm:flex-row gap-2.5 no-print"
           >
             <input
               type="text"

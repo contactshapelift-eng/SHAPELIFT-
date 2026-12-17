@@ -4,12 +4,14 @@ import {
   Clock,
   Heart,
   Search,
+  ShoppingBasket,
   Sparkles,
   Utensils,
   X,
 } from 'lucide-react';
 import { RECIPES_CATALOG } from '../data/recipesData';
 import {
+  FoodLogEntry,
   MealPlanWeek,
   Recipe,
   RecipeCategory,
@@ -18,6 +20,7 @@ import {
 } from '../types/app';
 import { triggerHaptic } from '../lib/haptics';
 import { CookingModeModal } from './CookingModeModal';
+import { FoodJournalView } from './FoodJournalView';
 import { MealPlannerView } from './MealPlannerView';
 
 interface RecipesViewProps {
@@ -30,6 +33,9 @@ interface RecipesViewProps {
   onSaveMealPlan: (slots: Record<string, string>) => Promise<void>;
   onSaveShoppingList: (checkedKeys: string[], customItems: string[]) => Promise<void>;
   onRecipeViewed?: (recipe: Recipe) => void;
+  foodLogs?: FoodLogEntry[];
+  onAddFoodLog?: (entry: Omit<FoodLogEntry, 'id' | 'uid' | 'createdAt'>) => Promise<void>;
+  onDeleteFoodLog?: (id: string) => Promise<void>;
 }
 
 const CATEGORIES: ('Toutes' | RecipeCategory)[] = [
@@ -97,14 +103,20 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
   onSaveMealPlan,
   onSaveShoppingList,
   onRecipeViewed,
+  foodLogs = [],
+  onAddFoodLog,
+  onDeleteFoodLog,
 }) => {
-  const [sectionTab, setSectionTab] = useState<'library' | 'planner'>('library');
+  const [sectionTab, setSectionTab] = useState<'library' | 'planner' | 'journal'>('library');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<'Toutes' | RecipeCategory>('Toutes');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [filterVeg, setFilterVeg] = useState(profile.diet === 'vegetarien');
   const [filterExpress, setFilterExpress] = useState(false);
   const [filterNoCook, setFilterNoCook] = useState(false);
+  const [filterAfrican, setFilterAfrican] = useState(false);
+  const [filterBudget, setFilterBudget] = useState(false);
+  const [addedToCartMsg, setAddedToCartMsg] = useState(false);
 
   const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
   const [cookingRecipe, setCookingRecipe] = useState<Recipe | null>(null);
@@ -136,6 +148,8 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
       if (filterVeg && !r.vegetarian) return false;
       if (filterExpress && !r.express) return false;
       if (filterNoCook && !r.noCook) return false;
+      if (filterAfrican && r.origin !== 'africaine') return false;
+      if (filterBudget && !r.budgetFriendly) return false;
       if (q) {
         const matchTitle = r.title.toLowerCase().includes(q);
         const matchDesc = r.description.toLowerCase().includes(q);
@@ -153,6 +167,8 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
     filterVeg,
     filterExpress,
     filterNoCook,
+    filterAfrican,
+    filterBudget,
   ]);
 
   return (
@@ -168,11 +184,11 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
           </h1>
         </div>
 
-        <div className="inline-flex rounded-2xl bg-[#E4F0E4]/80 dark:bg-[#0C291C] p-1 border border-[#07452C]/10 dark:border-[#E4F0E4]/10 self-start sm:self-auto">
+        <div className="inline-flex flex-wrap rounded-2xl bg-[#E4F0E4]/80 dark:bg-[#0C291C] p-1 border border-[#07452C]/10 dark:border-[#E4F0E4]/10 self-start sm:self-auto">
           <button
             type="button"
             onClick={() => setSectionTab('library')}
-            className={`min-h-[42px] rounded-xl px-4 text-xs sm:text-sm font-medium transition-colors ${
+            className={`min-h-[40px] rounded-xl px-3.5 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap ${
               sectionTab === 'library'
                 ? 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6]'
                 : 'text-[#07452C]/75 dark:text-[#E4F0E4]/75'
@@ -183,7 +199,7 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
           <button
             type="button"
             onClick={() => setSectionTab('planner')}
-            className={`min-h-[42px] rounded-xl px-4 text-xs sm:text-sm font-medium transition-colors ${
+            className={`min-h-[40px] rounded-xl px-3.5 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap ${
               sectionTab === 'planner'
                 ? 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6]'
                 : 'text-[#07452C]/75 dark:text-[#E4F0E4]/75'
@@ -191,6 +207,19 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
           >
             Planificateur & Courses
           </button>
+          {onAddFoodLog && onDeleteFoodLog && (
+            <button
+              type="button"
+              onClick={() => setSectionTab('journal')}
+              className={`min-h-[40px] rounded-xl px-3.5 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap ${
+                sectionTab === 'journal'
+                  ? 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6]'
+                  : 'text-[#07452C]/75 dark:text-[#E4F0E4]/75'
+              }`}
+            >
+              Journal repas
+            </button>
+          )}
         </div>
       </div>
 
@@ -277,6 +306,30 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
               >
                 Sans cuisson
               </button>
+
+              <button
+                type="button"
+                onClick={() => setFilterAfrican((v) => !v)}
+                className={`min-h-[38px] rounded-xl px-3.5 text-xs font-medium border transition-colors ${
+                  filterAfrican
+                    ? 'bg-[#1B6849] border-transparent text-[#FBFCF6]'
+                    : 'bg-transparent border-[#07452C]/15 dark:border-[#E4F0E4]/20'
+                }`}
+              >
+                Africaines
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setFilterBudget((v) => !v)}
+                className={`min-h-[38px] rounded-xl px-3.5 text-xs font-medium border transition-colors ${
+                  filterBudget
+                    ? 'bg-[#1B6849] border-transparent text-[#FBFCF6]'
+                    : 'bg-transparent border-[#07452C]/15 dark:border-[#E4F0E4]/20'
+                }`}
+              >
+                Économiques
+              </button>
             </div>
           </div>
 
@@ -354,7 +407,7 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
             </div>
           )}
         </div>
-      ) : (
+      ) : sectionTab === 'planner' ? (
         <MealPlannerView
           profile={profile}
           recipes={recipes}
@@ -364,7 +417,14 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
           onSaveShoppingList={onSaveShoppingList}
           onOpenRecipe={(r) => openRecipeDetail(r)}
         />
-      )}
+      ) : onAddFoodLog && onDeleteFoodLog ? (
+        <FoodJournalView
+          entries={foodLogs}
+          gentleMode={profile.gentleMode}
+          onAddEntry={onAddFoodLog}
+          onDeleteEntry={onDeleteFoodLog}
+        />
+      ) : null}
 
       {/* Recipe Detail Drawer / Modal */}
       {selectedRecipe && (
@@ -373,6 +433,9 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label={selectedRecipe.title}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedRecipe(null);
+          }}
         >
           <div className="w-full max-w-xl max-h-[90vh] rounded-t-3xl sm:rounded-3xl bg-[#FBFCF6] dark:bg-[#0C291C] border border-[#07452C]/15 dark:border-[#E4F0E4]/15 overflow-y-auto">
             <div className="relative">
@@ -457,18 +520,72 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
                 </ol>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  const target = selectedRecipe;
-                  setSelectedRecipe(null);
-                  setCookingRecipe(target);
-                }}
-                className="w-full min-h-[50px] rounded-2xl bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] font-semibold text-sm inline-flex items-center justify-center gap-2"
-              >
-                <ChefHat className="w-4 h-4" />
-                <span>Lancer le Mode Cuisine plein écran</span>
-              </button>
+              {(selectedRecipe.allergens?.length ||
+                selectedRecipe.storageTip ||
+                selectedRecipe.substitutions ||
+                selectedRecipe.prepTimeMin !== undefined ||
+                selectedRecipe.cookTimeMin !== undefined) && (
+                <div className="rounded-2xl bg-[#E4F0E4]/55 dark:bg-[#061810] border border-[#07452C]/10 dark:border-[#E4F0E4]/10 p-4 space-y-1.5 text-xs">
+                  {(selectedRecipe.prepTimeMin !== undefined || selectedRecipe.cookTimeMin !== undefined) && (
+                    <p>
+                      <strong>Temps :</strong> Préparation {selectedRecipe.prepTimeMin ?? 0} min · Cuisson {selectedRecipe.cookTimeMin ?? 0} min
+                    </p>
+                  )}
+                  {selectedRecipe.allergens && selectedRecipe.allergens.length > 0 && (
+                    <p>
+                      <strong>Allergènes :</strong> {selectedRecipe.allergens.join(', ')}
+                    </p>
+                  )}
+                  {selectedRecipe.storageTip && (
+                    <p>
+                      <strong>Conservation :</strong> {selectedRecipe.storageTip}
+                    </p>
+                  )}
+                  {selectedRecipe.substitutions && (
+                    <p>
+                      <strong>Astuce / variantes :</strong> {selectedRecipe.substitutions}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const existingChecked = shoppingList?.checkedKeys || [];
+                    const existingCustom = shoppingList?.customItems || [];
+                    const toAdd = selectedRecipe.ingredients.map(
+                      (ing) => `${ing.name.replace(/\|/g, '')} (${ing.qty} ${ing.unit})|${ing.aisle}`
+                    );
+                    await onSaveShoppingList(existingChecked, [...existingCustom, ...toAdd]);
+                    triggerHaptic('success');
+                    setAddedToCartMsg(true);
+                    window.setTimeout(() => setAddedToCartMsg(false), 2500);
+                  }}
+                  className="w-full min-h-[46px] rounded-2xl border border-[#07452C]/20 dark:border-[#E4F0E4]/20 font-medium text-xs sm:text-sm inline-flex items-center justify-center gap-2 hover:bg-[#E4F0E4]/50 dark:hover:bg-[#061810]"
+                >
+                  <ShoppingBasket className="w-4 h-4" />
+                  <span>
+                    {addedToCartMsg
+                      ? 'Ingrédients ajoutés à ta liste de courses !'
+                      : 'Ajouter les ingrédients aux courses'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = selectedRecipe;
+                    setSelectedRecipe(null);
+                    setCookingRecipe(target);
+                  }}
+                  className="w-full min-h-[50px] rounded-2xl bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] font-semibold text-sm inline-flex items-center justify-center gap-2"
+                >
+                  <ChefHat className="w-4 h-4" />
+                  <span>Lancer le Mode Cuisine plein écran</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
