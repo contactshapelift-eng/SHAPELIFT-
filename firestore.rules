@@ -318,7 +318,10 @@ service cloud.firestore {
 
     function isValidFoodLog(data, uid, mealId) {
       return data.keys().hasAll(['id', 'uid', 'dateKey', 'timeLabel', 'mealType', 'title', 'foods', 'families', 'createdAt'])
-        && data.keys().hasOnly(['id', 'uid', 'dateKey', 'timeLabel', 'mealType', 'title', 'foods', 'quantityNote', 'comment', 'families', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'uid', 'dateKey', 'timeLabel', 'mealType', 'title', 'foods',
+          'quantityNote', 'comment', 'families', 'analyzedByAi', 'aiSummary', 'aiTip', 'photoThumb', 'createdAt'
+        ])
         && data.id == mealId
         && data.uid == uid
         && isValidDateKey(data.dateKey)
@@ -328,6 +331,14 @@ service cloud.firestore {
         && data.foods is string && data.foods.size() >= 1 && data.foods.size() <= 400
         && (!('quantityNote' in data) || (data.quantityNote is string && data.quantityNote.size() <= 120))
         && (!('comment' in data) || (data.comment is string && data.comment.size() <= 300))
+        && (!('analyzedByAi' in data) || data.analyzedByAi is bool)
+        && (!('aiSummary' in data) || (data.aiSummary is string && data.aiSummary.size() <= 360))
+        && (!('aiTip' in data) || (data.aiTip is string && data.aiTip.size() <= 280))
+        && (!('photoThumb' in data) || (
+          data.photoThumb is string
+          && data.photoThumb.size() <= 32000
+          && data.photoThumb.matches('^data:image/(jpeg|webp);base64,[A-Za-z0-9+/=]+$')
+        ))
         && data.families is list && data.families.size() <= 6
         && data.createdAt is timestamp;
     }

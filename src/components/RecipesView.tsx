@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { User } from 'firebase/auth';
 import {
   ChefHat,
   Clock,
@@ -36,6 +37,8 @@ interface RecipesViewProps {
   foodLogs?: FoodLogEntry[];
   onAddFoodLog?: (entry: Omit<FoodLogEntry, 'id' | 'uid' | 'createdAt'>) => Promise<void>;
   onDeleteFoodLog?: (id: string) => Promise<void>;
+  user?: User;
+  initialSectionTab?: 'library' | 'planner' | 'journal';
 }
 
 const CATEGORIES: ('Toutes' | RecipeCategory)[] = [
@@ -106,8 +109,18 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
   foodLogs = [],
   onAddFoodLog,
   onDeleteFoodLog,
+  user,
+  initialSectionTab,
 }) => {
-  const [sectionTab, setSectionTab] = useState<'library' | 'planner' | 'journal'>('library');
+  const [sectionTab, setSectionTab] = useState<'library' | 'planner' | 'journal'>(
+    initialSectionTab || 'library'
+  );
+
+  useEffect(() => {
+    if (initialSectionTab) {
+      setSectionTab(initialSectionTab);
+    }
+  }, [initialSectionTab]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<'Toutes' | RecipeCategory>('Toutes');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
@@ -423,6 +436,9 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
           gentleMode={profile.gentleMode}
           onAddEntry={onAddFoodLog}
           onDeleteEntry={onDeleteFoodLog}
+          user={user}
+          diet={profile.diet}
+          allergies={profile.allergies}
         />
       ) : null}
 

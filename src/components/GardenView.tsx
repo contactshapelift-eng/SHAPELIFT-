@@ -37,6 +37,7 @@ interface GardenViewProps {
   programBundle: ProgramBundle;
   onNavigate: (tab: TabId) => void;
   onOpenReminderSettings?: () => void;
+  onOpenMealScanner?: () => void;
   onToggleSound: (enabled: boolean, type: AmbientSoundType) => void;
   onUpdateCheckin: (next: DailyCheckin) => Promise<void>;
 }
@@ -131,6 +132,7 @@ export const GardenView: React.FC<GardenViewProps> = ({
   programBundle,
   onNavigate,
   onOpenReminderSettings,
+  onOpenMealScanner,
   onToggleSound,
   onUpdateCheckin,
 }) => {
@@ -730,6 +732,7 @@ export const GardenView: React.FC<GardenViewProps> = ({
         programBundle={programBundle}
         onNavigate={onNavigate}
         onOpenReminderSettings={onOpenReminderSettings}
+        onOpenMealScanner={onOpenMealScanner}
       />
 
       {/* Primary Action Card toward Aujourd'hui */}

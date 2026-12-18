@@ -279,6 +279,10 @@
         "quantityNote": { "type": "string", "maxLength": 120 },
         "comment": { "type": "string", "maxLength": 300 },
         "families": { "type": "array" },
+        "analyzedByAi": { "type": "boolean" },
+        "aiSummary": { "type": "string", "maxLength": 360 },
+        "aiTip": { "type": "string", "maxLength": 280 },
+        "photoThumb": { "type": "string", "maxLength": 32000 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "uid", "dateKey", "timeLabel", "mealType", "title", "foods", "families", "createdAt"]

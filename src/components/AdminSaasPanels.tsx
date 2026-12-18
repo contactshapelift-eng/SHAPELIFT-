@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
+  Activity,
   Calendar,
   Check,
   Copy,
@@ -35,6 +36,7 @@ import {
   fetchWhopPublicConfig,
   isSafeWhopUrl,
   markAdminWhopEventSynced,
+  testAdminWhopConnection,
 } from '../lib/whop';
 import {
   AppointmentRecord,
@@ -66,6 +68,9 @@ export const AdminOffersTab: React.FC<{
   const [whopConfig, setWhopConfig] = useState<WhopPublicConfig | null>(null);
   const [whopEvents, setWhopEvents] = useState<WhopWebhookEventRecord[]>([]);
   const [whopLoading, setWhopLoading] = useState(false);
+  const [testingWhop, setTestingWhop] = useState(false);
+  const [whopTestResult, setWhopTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [copiedEnvTemplate, setCopiedEnvTemplate] = useState(false);
   const [eventTierOverrides, setEventTierOverrides] = useState<Record<string, PlanTier>>({});
   const [copiedWebhook, setCopiedWebhook] = useState(false);
   const [newCode, setNewCode] = useState('');
@@ -74,6 +79,18 @@ export const AdminOffersTab: React.FC<{
   const [note, setNote] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const whopEnvTemplate = [
+    'WHOP_API_KEY=',
+    'WHOP_COMPANY_ID=',
+    'WHOP_WEBHOOK_SECRET=',
+    'WHOP_SANDBOX=false',
+    '# Facultatif si tu préfères les renseigner côté serveur plutôt que ci-dessus :',
+    'WHOP_PLAN_ESSENTIEL=',
+    'WHOP_PLAN_TRANSFORMATION=',
+    'WHOP_PLAN_PREMIUM=',
+    'WHOP_PLAN_CLUB=',
+  ].join('\n');
 
   const webhookUrl =
     typeof window !== 'undefined'
@@ -151,6 +168,29 @@ export const AdminOffersTab: React.FC<{
     }
   };
 
+  const handleCopyEnvTemplate = async () => {
+    try {
+      await navigator.clipboard.writeText(whopEnvTemplate);
+      setCopiedEnvTemplate(true);
+      window.setTimeout(() => setCopiedEnvTemplate(false), 1800);
+    } catch {
+      setMsg('Impossible de copier automatiquement la liste des variables.');
+    }
+  };
+
+  const handleTestWhopConnection = async () => {
+    if (!user || testingWhop) return;
+    setTestingWhop(true);
+    setWhopTestResult(null);
+    try {
+      const result = await testAdminWhopConnection(user);
+      setWhopTestResult({ ok: result.ok, message: result.message });
+      await loadWhop();
+    } finally {
+      setTestingWhop(false);
+    }
+  };
+
   const handleGrantFromWhopEvent = async (ev: WhopWebhookEventRecord) => {
     if (!user || !ev.customerEmail) return;
     const chosenTier: PlanTier = eventTierOverrides[ev.id] || ev.tier || 'transformation';
@@ -218,9 +258,20 @@ export const AdminOffersTab: React.FC<{
               key={offer.id}
               className="rounded-3xl bg-white/90 dark:bg-[#0C291C] border border-[#07452C]/10 dark:border-[#E4F0E4]/12 p-5 space-y-3"
             >
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold">{offer.name}</h3>
-                <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold">{offer.name}</h3>
+                  <p className="text-[11px] text-[#1B6849] dark:text-[#5ECE98] mt-0.5">
+                    {whopConfig?.plansConfigured?.[offer.tier]
+                      ? 'Whop prêt (variable serveur)'
+                      : offer.whopPlanId
+                        ? `Whop prêt (${offer.whopPlanId})`
+                        : isSafeWhopUrl(offer.whopCheckoutUrl)
+                          ? 'Whop prêt (lien direct)'
+                          : 'Plan ou lien Whop à renseigner'}
+                  </p>
+                </div>
+                <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer shrink-0">
                   <input
                     type="checkbox"
                     checked={offer.active}
@@ -311,16 +362,42 @@ export const AdminOffersTab: React.FC<{
               Connecte tes plans Whop ci-dessus ou via les variables serveur, puis enregistre l’adresse de webhook dans ton tableau de bord Whop.
             </p>
           </div>
-          <button
-            type="button"
-            disabled={whopLoading}
-            onClick={() => void loadWhop()}
-            className="min-h-[36px] rounded-xl border border-[#07452C]/15 dark:border-[#E4F0E4]/15 px-3 text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#E4F0E4]/40 dark:hover:bg-[#061810]"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${whopLoading ? 'animate-spin' : ''}`} />
-            <span>Actualiser</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {user && (
+              <button
+                type="button"
+                disabled={testingWhop}
+                onClick={() => void handleTestWhopConnection()}
+                className="min-h-[36px] rounded-xl bg-[#07452C] dark:bg-[#5ECE98] text-[#FBFCF6] dark:text-[#071A12] px-3.5 text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-95 disabled:opacity-60"
+              >
+                <Activity className={`w-3.5 h-3.5 ${testingWhop ? 'animate-pulse' : ''}`} />
+                <span>{testingWhop ? 'Test…' : 'Tester la connexion'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={whopLoading}
+              onClick={() => void loadWhop()}
+              className="min-h-[36px] rounded-xl border border-[#07452C]/15 dark:border-[#E4F0E4]/15 px-3 text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#E4F0E4]/40 dark:hover:bg-[#061810]"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${whopLoading ? 'animate-spin' : ''}`} />
+              <span>Actualiser</span>
+            </button>
+          </div>
         </div>
+
+        {whopTestResult && (
+          <div
+            role={whopTestResult.ok ? 'status' : 'alert'}
+            className={`rounded-2xl px-4 py-2.5 text-xs font-medium border ${
+              whopTestResult.ok
+                ? 'bg-[#E4F0E4] dark:bg-[#1B6849]/35 border-[#1B6849]/25 text-[#07452C] dark:text-[#D6F5E3]'
+                : 'bg-[#E8774E]/15 border-[#E8774E]/35 text-[#8C3618] dark:text-[#FFC5B0]'
+            }`}
+          >
+            {whopTestResult.message}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs border-y border-[#07452C]/10 dark:border-[#E4F0E4]/10 py-3">
           <div>
@@ -343,28 +420,88 @@ export const AdminOffersTab: React.FC<{
           </div>
         </div>
 
-        <div className="space-y-1.5">
-          <div className="text-xs font-medium">Adresse de webhook à copier dans Whop</div>
-          <div className="flex flex-col sm:flex-row gap-2">
-            <input
-              type="text"
-              readOnly
-              value={webhookUrl}
-              aria-label="Adresse URL du webhook Whop"
-              className="flex-1 min-h-[40px] rounded-xl bg-[#FBFCF6] dark:bg-[#061810] border border-[#07452C]/15 dark:border-[#E4F0E4]/15 px-3 text-xs font-mono"
-            />
-            <button
-              type="button"
-              onClick={() => void handleCopyWebhookUrl()}
-              className="min-h-[40px] rounded-xl bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] px-4 text-xs font-medium inline-flex items-center justify-center gap-1.5 shrink-0"
-            >
-              {copiedWebhook ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copiedWebhook ? 'Copiée' : 'Copier l’URL'}</span>
-            </button>
+        {/* Guided 3-step Whop checklist (no secret input fields in UI) */}
+        <div className="rounded-2xl bg-[#FBFCF6] dark:bg-[#061810] border border-[#07452C]/10 dark:border-[#E4F0E4]/10 p-4 space-y-4 text-xs">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-semibold">
+                1. Clés privées côté serveur (Vercel, Render ou Settings → Secrets)
+              </p>
+              <button
+                type="button"
+                onClick={() => void handleCopyEnvTemplate()}
+                className="min-h-[32px] rounded-lg border border-[#07452C]/15 dark:border-[#E4F0E4]/15 px-2.5 text-[11px] font-medium inline-flex items-center gap-1 hover:bg-[#E4F0E4]/50 dark:hover:bg-[#0C291C]"
+              >
+                {copiedEnvTemplate ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                <span>{copiedEnvTemplate ? 'Copié' : 'Copier les noms'}</span>
+              </button>
+            </div>
+            <p className="text-[11px] text-[#07452C]/70 dark:text-[#E4F0E4]/70 leading-relaxed">
+              Par sécurité, tes clés secrètes ne sont jamais saisies dans cette interface : colle leurs valeurs directement dans les variables d’environnement de ton hébergeur (puis redéploie).
+            </p>
+            <pre className="rounded-xl bg-white dark:bg-[#0C291C] border border-[#07452C]/10 dark:border-[#E4F0E4]/10 p-3 text-[11px] font-mono overflow-x-auto leading-relaxed">
+              {whopEnvTemplate}
+            </pre>
           </div>
-          <p className="text-[11px] opacity-65">
-            Événements recommandés : payment.succeeded, membership.activated, membership.went_valid, membership.went_invalid.
-          </p>
+
+          <div className="space-y-2 pt-3 border-t border-[#07452C]/10 dark:border-[#E4F0E4]/10">
+            <p className="font-semibold">2. État des 4 offres (renseigne les plan_... ou liens publics ci-dessus)</p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {offers.map((o) => {
+                const viaEnv = Boolean(whopConfig?.plansConfigured?.[o.tier]);
+                const viaPlan = Boolean(o.whopPlanId && /^plan_[a-zA-Z0-9_-]{3,80}$/.test(o.whopPlanId));
+                const viaUrl = isSafeWhopUrl(o.whopCheckoutUrl);
+                const ready = viaEnv || viaPlan || viaUrl;
+                return (
+                  <div
+                    key={o.id}
+                    className="rounded-xl bg-white dark:bg-[#0C291C] border border-[#07452C]/10 dark:border-[#E4F0E4]/10 px-3 py-2"
+                  >
+                    <div className="font-semibold truncate">{o.name}</div>
+                    <div
+                      className={`text-[11px] mt-0.5 ${
+                        ready
+                          ? 'text-[#1B6849] dark:text-[#5ECE98]'
+                          : 'text-[#07452C]/60 dark:text-[#E4F0E4]/60'
+                      }`}
+                    >
+                      {viaEnv
+                        ? 'Variable serveur'
+                        : viaPlan
+                          ? 'ID plan_... ok'
+                          : viaUrl
+                            ? 'Lien direct ok'
+                            : 'En attente'}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-1.5 pt-3 border-t border-[#07452C]/10 dark:border-[#E4F0E4]/10">
+            <div className="font-semibold">3. Adresse de webhook à enregistrer dans Whop</div>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                readOnly
+                value={webhookUrl}
+                aria-label="Adresse URL du webhook Whop"
+                className="flex-1 min-h-[40px] rounded-xl bg-white dark:bg-[#0C291C] border border-[#07452C]/15 dark:border-[#E4F0E4]/15 px-3 text-xs font-mono"
+              />
+              <button
+                type="button"
+                onClick={() => void handleCopyWebhookUrl()}
+                className="min-h-[40px] rounded-xl bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] dark:text-[#071A12] px-4 text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0"
+              >
+                {copiedWebhook ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedWebhook ? 'Copiée' : 'Copier l’URL'}</span>
+              </button>
+            </div>
+            <p className="text-[11px] opacity-70">
+              Événements recommandés : payment.succeeded, membership.activated, membership.went_valid, membership.went_invalid.
+            </p>
+          </div>
         </div>
 
         <div className="space-y-2">

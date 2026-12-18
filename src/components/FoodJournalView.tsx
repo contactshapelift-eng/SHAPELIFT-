@@ -1,13 +1,36 @@
-import React, { useMemo, useState } from 'react';
-import { Check, Lock, Plus, Sparkles, Trash2, Utensils } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { User } from 'firebase/auth';
+import {
+  AlertCircle,
+  Camera,
+  Check,
+  ImagePlus,
+  Loader2,
+  Lock,
+  Plus,
+  Sparkles,
+  Trash2,
+  Utensils,
+  X,
+} from 'lucide-react';
 import { FoodFamilyTag, FoodLogEntry, FoodMealType } from '../types/app';
 import { triggerHaptic } from '../lib/haptics';
+import {
+  FOOD_FAMILY_META,
+  analyzeMealPhoto,
+  computeWeeklyFoodSummary,
+  isSafeMealPreview,
+  isSafeMealThumb,
+} from '../lib/mealAnalysis';
 
 interface FoodJournalViewProps {
   entries: FoodLogEntry[];
   gentleMode: boolean;
   onAddEntry: (entry: Omit<FoodLogEntry, 'id' | 'uid' | 'createdAt'>) => Promise<void>;
   onDeleteEntry: (id: string) => Promise<void>;
+  user?: User;
+  diet?: string;
+  allergies?: string[];
 }
 
 const MEAL_TYPES: { id: FoodMealType; label: string }[] = [
@@ -16,14 +39,6 @@ const MEAL_TYPES: { id: FoodMealType; label: string }[] = [
   { id: 'diner', label: 'Dîner' },
   { id: 'collation', label: 'Collation' },
   { id: 'boisson', label: 'Boisson' },
-];
-
-const FOOD_FAMILIES: { id: FoodFamilyTag; label: string; hint: string }[] = [
-  { id: 'legumes', label: 'Légumes & fibres', hint: 'Crudités, légumes cuits, fruits, gombo, épinards…' },
-  { id: 'proteines', label: 'Protéines', hint: 'Poisson, volaille, œufs, niébé, lentilles, tofu, yaourt…' },
-  { id: 'feculents', label: 'Féculents', hint: 'Riz, patate douce, attiéké, mil, pain complet, quinoa…' },
-  { id: 'bonnes-graisses', label: 'Bonnes graisses', hint: 'Huile d’olive, avocat, arachide modérée, graines…' },
-  { id: 'hydratation', label: 'Hydratation', hint: 'Eau, tisane, infusion, bissap peu sucré…' },
 ];
 
 function getTodayKey(): string {
@@ -70,6 +85,9 @@ export const FoodJournalView: React.FC<FoodJournalViewProps> = ({
   gentleMode,
   onAddEntry,
   onDeleteEntry,
+  user,
+  diet,
+  allergies,
 }) => {
   const [mealType, setMealType] = useState<FoodMealType>('dejeuner');
   const [title, setTitle] = useState('');
@@ -78,6 +96,89 @@ export const FoodJournalView: React.FC<FoodJournalViewProps> = ({
   const [comment, setComment] = useState('');
   const [families, setFamilies] = useState<FoodFamilyTag[]>(['legumes', 'proteines']);
   const [saving, setSaving] = useState(false);
+
+  // Meal photo AI analysis state
+  const [analyzing, setAnalyzing] = useState(false);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photoThumb, setPhotoThumb] = useState<string | undefined>(undefined);
+  const [analyzedByAi, setAnalyzedByAi] = useState(false);
+  const [aiSummary, setAiSummary] = useState('');
+  const [aiTip, setAiTip] = useState('');
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [photoNotice, setPhotoNotice] = useState<string | null>(null);
+  const [quotaInfo, setQuotaInfo] = useState<{ remaining: number; limit: number } | null>(null);
+
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
+
+  const clearPhotoState = () => {
+    setPhotoPreview(null);
+    setPhotoThumb(undefined);
+    setAnalyzedByAi(false);
+    setAiSummary('');
+    setAiTip('');
+    setPhotoError(null);
+    setPhotoNotice(null);
+  };
+
+  const handlePhotoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setPhotoError(null);
+    setPhotoNotice(null);
+    setAnalyzedByAi(false);
+    setAiSummary('');
+    setAiTip('');
+    setPhotoThumb(undefined);
+
+    if (!user) {
+      setPhotoError('Connecte-toi pour analyser une photo de repas.');
+      return;
+    }
+
+    setAnalyzing(true);
+    triggerHaptic('soft');
+    try {
+      const result = await analyzeMealPhoto(user, file, {
+        diet,
+        allergies,
+        gentleMode,
+      });
+      if (typeof result.remaining === 'number' && typeof result.limit === 'number') {
+        setQuotaInfo({ remaining: result.remaining, limit: result.limit });
+      }
+      if (!result.ok || !result.analysis) {
+        setPhotoPreview(null);
+        setPhotoError(
+          result.error ||
+            'Analyse indisponible pour le moment. Tu peux noter ton repas manuellement.'
+        );
+        return;
+      }
+
+      const a = result.analysis;
+      setMealType(a.mealType);
+      setTitle(a.title);
+      setFoods(a.foods);
+      setQuantityNote(a.quantityNote || '');
+      if (a.families.length > 0) {
+        setFamilies(a.families);
+      }
+      setAnalyzedByAi(true);
+      setAiSummary(a.aiSummary || '');
+      setAiTip(a.aiTip || '');
+      setPhotoThumb(result.photoThumb);
+      setPhotoPreview(result.previewDataUrl || null);
+      setPhotoNotice(
+        'Assiette analysée : vérifie et ajuste librement les champs avant d’enregistrer.'
+      );
+      triggerHaptic('success');
+    } finally {
+      setAnalyzing(false);
+    }
+  };
 
   const toggleFamily = (tag: FoodFamilyTag) => {
     triggerHaptic('soft');
@@ -98,6 +199,10 @@ export const FoodJournalView: React.FC<FoodJournalViewProps> = ({
         quantityNote: quantityNote.trim().slice(0, 120) || undefined,
         comment: comment.trim().slice(0, 300) || undefined,
         families,
+        analyzedByAi: analyzedByAi || undefined,
+        aiSummary: aiSummary.trim().slice(0, 360) || undefined,
+        aiTip: aiTip.trim().slice(0, 280) || undefined,
+        photoThumb: isSafeMealThumb(photoThumb) ? photoThumb : undefined,
       });
       triggerHaptic('success');
       setTitle('');
@@ -105,6 +210,7 @@ export const FoodJournalView: React.FC<FoodJournalViewProps> = ({
       setQuantityNote('');
       setComment('');
       setFamilies([]);
+      clearPhotoState();
     } finally {
       setSaving(false);
     }
@@ -125,6 +231,8 @@ export const FoodJournalView: React.FC<FoodJournalViewProps> = ({
     [entries]
   );
 
+  const weeklySummary = useMemo(() => computeWeeklyFoodSummary(entries), [entries]);
+
   return (
     <div className="space-y-6">
       <div className="rounded-3xl bg-[#E4F0E4]/70 dark:bg-[#0C291C] border border-[#07452C]/10 dark:border-[#E4F0E4]/10 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -136,7 +244,7 @@ export const FoodJournalView: React.FC<FoodJournalViewProps> = ({
           <p className="text-xs sm:text-sm text-[#07452C]/80 dark:text-[#E4F0E4]/80">
             {gentleMode
               ? 'Mode doux actif : observe simplement tes sensations et la variété de tes assiettes, sans aucun chiffre.'
-              : 'Note tes repas pour repérer en douceur les familles alimentaires et tes sensations de satiété. Outil éducatif non médical.'}
+              : 'Photographie ou note tes repas pour repérer en douceur les familles alimentaires. Tes repas récents éclairent aussi ton suivi et le Coach Shapelift.'}
           </p>
         </div>
         <span className="text-xs font-semibold tabular-nums whitespace-nowrap text-[#07452C] dark:text-[#E4F0E4]">
@@ -147,8 +255,124 @@ export const FoodJournalView: React.FC<FoodJournalViewProps> = ({
       {/* Add meal form */}
       <form
         onSubmit={handleSubmit}
-        className="rounded-3xl bg-white/90 dark:bg-[#0C291C]/90 border border-[#07452C]/10 dark:border-[#E4F0E4]/12 p-5 sm:p-6 space-y-4 shadow-sm"
+        className="rounded-3xl bg-white/90 dark:bg-[#0C291C]/90 border border-[#07452C]/10 dark:border-[#E4F0E4]/12 p-5 sm:p-6 space-y-5 shadow-sm"
       >
+        {/* Photo AI capture block */}
+        {user && (
+          <div className="rounded-2xl bg-[#071A12] text-[#F4F7F2] p-4 sm:p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#5ECE98]">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Analyse photo IA · Sans calories</span>
+                </div>
+                <p className="text-xs sm:text-sm text-[#D6E8DE] leading-relaxed">
+                  Prends ton assiette en photo : l’IA reconnaît les aliments, les familles présentes et te propose un repère bienveillant pour ton suivi.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <input
+                  ref={cameraInputRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={(e) => void handlePhotoSelected(e)}
+                  className="sr-only"
+                  aria-label="Prendre une photo du repas"
+                  disabled={analyzing}
+                />
+                <input
+                  ref={galleryInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(e) => void handlePhotoSelected(e)}
+                  className="sr-only"
+                  aria-label="Choisir une photo du repas"
+                  disabled={analyzing}
+                />
+                <button
+                  type="button"
+                  disabled={analyzing}
+                  onClick={() => cameraInputRef.current?.click()}
+                  className="min-h-[42px] rounded-xl bg-[#5ECE98] text-[#071A12] px-4 text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-95 disabled:opacity-60"
+                >
+                  {analyzing ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Camera className="w-4 h-4" />
+                  )}
+                  <span>{analyzing ? 'Analyse…' : 'Prendre une photo'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={analyzing}
+                  onClick={() => galleryInputRef.current?.click()}
+                  className="min-h-[42px] rounded-xl border border-white/20 text-[#F4F7F2] px-3.5 text-xs font-medium inline-flex items-center gap-1.5 hover:bg-white/10 disabled:opacity-60"
+                >
+                  <ImagePlus className="w-4 h-4" />
+                  <span>Choisir une image</span>
+                </button>
+              </div>
+            </div>
+
+            {analyzing && (
+              <div
+                role="status"
+                className="flex items-center gap-2 text-xs text-[#D6E8DE] pt-2 border-t border-white/10"
+              >
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#5ECE98]" />
+                <span>Analyse de ton assiette en cours…</span>
+              </div>
+            )}
+
+            {photoError && (
+              <div
+                role="alert"
+                className="rounded-xl bg-[#E8774E]/20 border border-[#E8774E]/45 px-3.5 py-2.5 text-xs text-[#FFD3C2] flex items-start gap-2"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#E8774E]" />
+                <span>{photoError}</span>
+              </div>
+            )}
+
+            {photoPreview && isSafeMealPreview(photoPreview) && !analyzing && (
+              <div className="flex flex-col sm:flex-row items-start gap-3.5 pt-3 border-t border-white/10">
+                <img
+                  src={photoPreview}
+                  alt="Aperçu du repas analysé"
+                  className="w-24 h-24 rounded-xl object-cover shrink-0 border border-white/15"
+                />
+                <div className="flex-1 min-w-0 space-y-1.5 text-xs">
+                  {photoNotice && (
+                    <p className="font-semibold text-[#5ECE98]">{photoNotice}</p>
+                  )}
+                  {aiSummary && (
+                    <p className="text-[#F4F7F2]/92 leading-relaxed">{aiSummary}</p>
+                  )}
+                  {aiTip && (
+                    <p className="text-[#D6E8DE] leading-relaxed">
+                      <span className="font-semibold text-[#E8774E]">Astuce douce :</span> {aiTip}
+                    </p>
+                  )}
+                  {quotaInfo && (
+                    <p className="text-[11px] text-[#D6E8DE]/70 tabular-nums">
+                      {quotaInfo.remaining} analyse(s) photo restante(s) aujourd’hui sur {quotaInfo.limit}.
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={clearPhotoState}
+                  aria-label="Retirer la photo et l’analyse"
+                  className="min-h-[34px] min-w-[34px] rounded-lg border border-white/15 text-[#D6E8DE] hover:text-white flex items-center justify-center shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
         <h2 className="text-base font-semibold inline-flex items-center gap-2">
           <Utensils className="w-4 h-4 text-[#1B6849] dark:text-[#E8774E]" />
           <span>Noter un repas ou une boisson</span>
@@ -222,7 +446,7 @@ export const FoodJournalView: React.FC<FoodJournalViewProps> = ({
         <div className="space-y-2">
           <div className="text-xs font-medium">Familles alimentaires présentes (repère pédagogique)</div>
           <div className="flex flex-wrap gap-2">
-            {FOOD_FAMILIES.map((fam) => {
+            {FOOD_FAMILY_META.map((fam) => {
               const active = families.includes(fam.id);
               return (
                 <button
@@ -244,7 +468,7 @@ export const FoodJournalView: React.FC<FoodJournalViewProps> = ({
           </div>
           <div className="rounded-xl bg-[#FBFCF6] dark:bg-[#061810] border border-[#07452C]/10 dark:border-[#E4F0E4]/10 px-3.5 py-2.5 text-xs text-[#07452C]/80 dark:text-[#E4F0E4]/80 flex items-start gap-2">
             <Sparkles className="w-3.5 h-3.5 text-[#E8774E] shrink-0 mt-0.5" />
-            <span>{buildBalanceFeedback(families)}</span>
+            <span>{aiTip ? aiTip : buildBalanceFeedback(families)}</span>
           </div>
         </div>
 
@@ -265,7 +489,7 @@ export const FoodJournalView: React.FC<FoodJournalViewProps> = ({
 
         <button
           type="submit"
-          disabled={saving}
+          disabled={saving || analyzing}
           className="min-h-[46px] rounded-2xl bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] px-6 text-sm font-medium inline-flex items-center gap-2 hover:opacity-95 disabled:opacity-60"
         >
           <Plus className="w-4 h-4" />
@@ -273,46 +497,109 @@ export const FoodJournalView: React.FC<FoodJournalViewProps> = ({
         </button>
       </form>
 
+      {/* Weekly variety strip */}
+      {weeklySummary.totalLast7 > 0 && (
+        <section className="rounded-3xl bg-white/90 dark:bg-[#0C291C]/90 border border-[#07452C]/10 dark:border-[#E4F0E4]/12 p-5 space-y-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-sm font-semibold">Équilibre des 7 derniers jours</h2>
+            <p className="text-xs text-[#07452C]/70 dark:text-[#E4F0E4]/70 tabular-nums">
+              {weeklySummary.totalLast7} repas noté(s)
+              {weeklySummary.photoCountLast7 > 0
+                ? ` · ${weeklySummary.photoCountLast7} analysé(s) par photo`
+                : ''}
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+            {FOOD_FAMILY_META.map((fam) => {
+              const count = weeklySummary.countsByFamily[fam.id];
+              const pct = Math.round((count / weeklySummary.maxCount) * 100);
+              return (
+                <div key={fam.id} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs gap-1">
+                    <span className="truncate text-[#07452C]/80 dark:text-[#E4F0E4]/80">
+                      {fam.shortLabel}
+                    </span>
+                    <span className="font-semibold tabular-nums">{count}</span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-[#E4F0E4]/80 dark:bg-[#061810] overflow-hidden">
+                    <div
+                      style={{ width: `${count > 0 ? Math.max(12, pct) : 0}%` }}
+                      className="h-full rounded-full bg-[#1B6849] dark:bg-[#5ECE98] transition-[width] duration-300"
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* History */}
       {grouped.length === 0 ? (
         <div className="rounded-3xl bg-white/80 dark:bg-[#0C291C]/80 border border-[#07452C]/10 dark:border-[#E4F0E4]/10 p-8 text-center text-sm text-[#07452C]/70 dark:text-[#E4F0E4]/70">
-          Aucun repas enregistré pour le moment. Commence par noter ton prochain repas ci-dessus.
+          Aucun repas enregistré pour le moment. Photographie ou note ton prochain repas ci-dessus.
         </div>
       ) : (
         <div className="space-y-5">
           {grouped.map(([dateKey, items]) => (
             <section key={dateKey} className="space-y-2.5">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#1B6849] dark:text-[#E8774E]">
+              <h3 className="text-xs font-semibold text-[#1B6849] dark:text-[#E8774E]">
                 {formatDateHeading(dateKey)}
               </h3>
               <div className="space-y-2.5">
                 {items.map((entry) => {
-                  const mealLabel = MEAL_TYPES.find((m) => m.id === entry.mealType)?.label || entry.mealType;
+                  const mealLabel =
+                    MEAL_TYPES.find((m) => m.id === entry.mealType)?.label || entry.mealType;
                   const famLabels = entry.families
-                    .map((f) => FOOD_FAMILIES.find((x) => x.id === f)?.label)
+                    .map((f) => FOOD_FAMILY_META.find((x) => x.id === f)?.label)
                     .filter(Boolean);
+                  const thumb = isSafeMealThumb(entry.photoThumb) ? entry.photoThumb : null;
                   return (
                     <article
                       key={entry.id}
-                      className="rounded-2xl bg-white/90 dark:bg-[#0C291C]/90 border border-[#07452C]/10 dark:border-[#E4F0E4]/10 p-4 flex items-start justify-between gap-3"
+                      className="rounded-2xl bg-white/90 dark:bg-[#0C291C]/90 border border-[#07452C]/10 dark:border-[#E4F0E4]/10 p-4 flex items-start justify-between gap-3.5"
                     >
-                      <div className="space-y-1 min-w-0">
-                        <p className="text-xs font-medium text-[#1B6849] dark:text-[#E8774E]">
-                          {mealLabel} · {entry.timeLabel}
-                          {entry.quantityNote ? ` · ${entry.quantityNote}` : ''}
-                        </p>
-                        <h4 className="text-sm font-semibold">{entry.title}</h4>
-                        <p className="text-xs text-[#07452C]/80 dark:text-[#E4F0E4]/80">{entry.foods}</p>
-                        {famLabels.length > 0 && (
-                          <p className="text-[11px] text-[#07452C]/65 dark:text-[#E4F0E4]/65">
-                            Repères : {famLabels.join(' · ')}
-                          </p>
+                      <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                        {thumb && (
+                          <img
+                            src={thumb}
+                            alt={entry.title}
+                            className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl object-cover shrink-0 border border-[#07452C]/10 dark:border-[#E4F0E4]/10"
+                            loading="lazy"
+                          />
                         )}
-                        {entry.comment && (
-                          <p className="text-xs italic text-[#07452C]/70 dark:text-[#E4F0E4]/70">
-                            « {entry.comment} »
+                        <div className="space-y-1 min-w-0">
+                          <p className="text-xs font-medium text-[#1B6849] dark:text-[#E8774E]">
+                            {mealLabel} · {entry.timeLabel}
+                            {entry.quantityNote ? ` · ${entry.quantityNote}` : ''}
+                            {entry.analyzedByAi ? ' · Analysé par photo' : ''}
                           </p>
-                        )}
+                          <h4 className="text-sm font-semibold">{entry.title}</h4>
+                          <p className="text-xs text-[#07452C]/80 dark:text-[#E4F0E4]/80">
+                            {entry.foods}
+                          </p>
+                          {famLabels.length > 0 && (
+                            <p className="text-[11px] text-[#07452C]/65 dark:text-[#E4F0E4]/65">
+                              Repères : {famLabels.join(' · ')}
+                            </p>
+                          )}
+                          {(entry.aiSummary || entry.aiTip) && (
+                            <div className="pt-1 text-xs text-[#07452C]/80 dark:text-[#E4F0E4]/82 space-y-0.5">
+                              {entry.aiSummary && <p>{entry.aiSummary}</p>}
+                              {entry.aiTip && (
+                                <p className="text-[#1B6849] dark:text-[#5ECE98] inline-flex items-start gap-1">
+                                  <Sparkles className="w-3 h-3 shrink-0 mt-0.5" />
+                                  <span>{entry.aiTip}</span>
+                                </p>
+                              )}
+                            </div>
+                          )}
+                          {entry.comment && (
+                            <p className="text-xs italic text-[#07452C]/70 dark:text-[#E4F0E4]/70">
+                              « {entry.comment} »
+                            </p>
+                          )}
+                        </div>
                       </div>
                       <button
                         type="button"

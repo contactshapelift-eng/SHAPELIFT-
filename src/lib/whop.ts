@@ -158,3 +158,43 @@ export async function markAdminWhopEventSynced(user: User, eventId: string): Pro
     return false;
   }
 }
+
+export async function testAdminWhopConnection(user: User): Promise<{
+  ok: boolean;
+  configured: boolean;
+  sandbox: boolean;
+  webhookConfigured: boolean;
+  message: string;
+}> {
+  try {
+    const token = await user.getIdToken();
+    const res = await fetch('/api/admin/whop/test', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = (await res.json()) as {
+      ok?: boolean;
+      configured?: boolean;
+      sandbox?: boolean;
+      webhookConfigured?: boolean;
+      message?: string;
+      error?: string;
+    };
+    return {
+      ok: Boolean(res.ok && data.ok),
+      configured: Boolean(data.configured),
+      sandbox: Boolean(data.sandbox),
+      webhookConfigured: Boolean(data.webhookConfigured),
+      message:
+        data.message || data.error || 'Impossible de tester la connexion Whop pour le moment.',
+    };
+  } catch {
+    return {
+      ok: false,
+      configured: false,
+      sandbox: false,
+      webhookConfigured: false,
+      message: 'Erreur réseau lors du test de connexion Whop.',
+    };
+  }
+}

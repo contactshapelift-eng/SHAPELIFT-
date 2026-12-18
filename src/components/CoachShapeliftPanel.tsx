@@ -9,12 +9,13 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { CoachMessage, ProgramBundle, Recipe, UserProfile } from '../types/app';
+import { CoachMessage, FoodLogEntry, ProgramBundle, Recipe, UserProfile } from '../types/app';
 import {
   COACH_DAILY_LIMIT,
   fetchCoachUsageToday,
   syncCoachUsageToday,
 } from '../lib/firestoreService';
+import { summarizeRecentMealsForCoach } from '../lib/mealAnalysis';
 import { triggerHaptic } from '../lib/haptics';
 
 interface CoachShapeliftPanelProps {
@@ -22,6 +23,7 @@ interface CoachShapeliftPanelProps {
   profile: UserProfile;
   programBundle: ProgramBundle;
   recipes: Recipe[];
+  foodLogs?: FoodLogEntry[];
 }
 
 interface SpeechRecognitionInstance {
@@ -48,6 +50,7 @@ export const CoachShapeliftPanel: React.FC<CoachShapeliftPanelProps> = ({
   profile,
   programBundle,
   recipes,
+  foodLogs = [],
 }) => {
   const [messages, setMessages] = useState<CoachMessage[]>([
     {
@@ -189,6 +192,7 @@ export const CoachShapeliftPanel: React.FC<CoachShapeliftPanelProps> = ({
             diet: profile.diet || 'tout',
             gentleMode: profile.gentleMode,
             recipeTitles: recipes.slice(0, 40).map((r) => r.title),
+            recentMealsSummary: summarizeRecentMealsForCoach(foodLogs) || undefined,
           },
         }),
       });
@@ -369,7 +373,10 @@ export const CoachShapeliftPanel: React.FC<CoachShapeliftPanelProps> = ({
 
         {/* Quick Topic Prompts */}
         <div className="flex gap-2 overflow-x-auto pb-1">
-          {SUGGESTED_PROMPTS.map((prompt) => (
+          {(foodLogs.length > 0
+            ? ['Que penses-tu de mes derniers repas notés ?', ...SUGGESTED_PROMPTS]
+            : SUGGESTED_PROMPTS
+          ).map((prompt) => (
             <button
               key={prompt}
               type="button"

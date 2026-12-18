@@ -117,6 +117,74 @@ export function getWhopPublicConfig() {
   };
 }
 
+export async function testWhopApiConnection(): Promise<{
+  ok: boolean;
+  configured: boolean;
+  sandbox: boolean;
+  webhookConfigured: boolean;
+  message: string;
+}> {
+  const configured = isWhopApiConfigured();
+  const sandbox = process.env.WHOP_SANDBOX === 'true';
+  const webhookConfigured = isWhopWebhookConfigured();
+  const apiKey = (process.env.WHOP_API_KEY || '').trim();
+  const companyId = (process.env.WHOP_COMPANY_ID || '').trim();
+
+  if (!configured || !apiKey || !companyId) {
+    return {
+      ok: false,
+      configured: false,
+      sandbox,
+      webhookConfigured,
+      message:
+        'Variables WHOP_API_KEY et/ou WHOP_COMPANY_ID manquantes côté serveur. Ajoute-les dans les variables d’environnement de ton hébergeur.',
+    };
+  }
+
+  try {
+    const resp = await fetch(`${getWhopApiBaseUrl()}/memberships?first=1`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (resp.ok) {
+      return {
+        ok: true,
+        configured: true,
+        sandbox,
+        webhookConfigured,
+        message: webhookConfigured
+          ? `Connexion API Whop réussie (${sandbox ? 'Sandbox' : 'Production'}) et signature webhook configurée.`
+          : `Connexion API Whop réussie (${sandbox ? 'Sandbox' : 'Production'}). Pense à ajouter WHOP_WEBHOOK_SECRET pour activer les webhooks.`,
+      };
+    }
+    if (resp.status === 401 || resp.status === 403) {
+      return {
+        ok: false,
+        configured: true,
+        sandbox,
+        webhookConfigured,
+        message: `Clé WHOP_API_KEY refusée par Whop (code ${resp.status}). Vérifie la clé et ses autorisations.`,
+      };
+    }
+    return {
+      ok: false,
+      configured: true,
+      sandbox,
+      webhookConfigured,
+      message: `Réponse inattendue de Whop (code ${resp.status}).`,
+    };
+  } catch {
+    return {
+      ok: false,
+      configured: true,
+      sandbox,
+      webhookConfigured,
+      message: 'Impossible de joindre l’API Whop pour le moment (délai dépassé ou erreur réseau).',
+    };
+  }
+}
+
 export function buildTrustedRedirectUrl(reqHost: string | undefined, tier: WhopPlanTier): string {
   const rawAppUrl = (process.env.APP_URL || '').trim();
   let base = '';

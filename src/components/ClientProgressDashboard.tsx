@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { ArrowRight, Bell, BellOff } from 'lucide-react';
+import { ArrowRight, Bell, BellOff, Camera, Sparkles } from 'lucide-react';
 import {
   DailyCheckin,
   FoodLogEntry,
@@ -8,6 +8,7 @@ import {
   UserProfile,
   WorkoutLog,
 } from '../types/app';
+import { FOOD_FAMILY_META, computeWeeklyFoodSummary } from '../lib/mealAnalysis';
 
 interface ClientProgressDashboardProps {
   profile: UserProfile;
@@ -18,6 +19,7 @@ interface ClientProgressDashboardProps {
   programBundle: ProgramBundle;
   onNavigate: (tab: TabId) => void;
   onOpenReminderSettings?: () => void;
+  onOpenMealScanner?: () => void;
 }
 
 const WEEKDAY_SHORT_FR = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
@@ -43,6 +45,7 @@ export const ClientProgressDashboard: React.FC<ClientProgressDashboardProps> = (
   programBundle,
   onNavigate,
   onOpenReminderSettings,
+  onOpenMealScanner,
 }) => {
   const stats = useMemo(() => {
     const todayKey = todayCheckin.dateKey;
@@ -158,6 +161,8 @@ export const ClientProgressDashboard: React.FC<ClientProgressDashboardProps> = (
     };
   }, [todayCheckin, recentCheckins, foodLogs, programBundle.programId, profile.completedWeeks]);
 
+  const foodSummary = useMemo(() => computeWeeklyFoodSummary(foodLogs), [foodLogs]);
+
   const remindersEnabled = Boolean(profile.remindersConsentAccepted);
   const reminderTime = profile.reminderTime || '08:30';
 
@@ -236,6 +241,9 @@ export const ClientProgressDashboard: React.FC<ClientProgressDashboardProps> = (
           </div>
           <p className="mt-0.5 text-xs text-[#07452C]/60 dark:text-[#E4F0E4]/60 tabular-nums">
             {stats.weekMeals} cette semaine
+            {foodSummary.photoCountLast7 > 0
+              ? ` · ${foodSummary.photoCountLast7} par photo`
+              : ''}
           </p>
         </div>
 
@@ -385,21 +393,70 @@ export const ClientProgressDashboard: React.FC<ClientProgressDashboardProps> = (
         </div>
       </div>
 
+      {/* Compact Weekly Plate Variety (from manual + AI-analyzed meals) */}
+      {foodSummary.totalLast7 > 0 && (
+        <div className="pt-5 border-t border-[#07452C]/10 dark:border-[#E4F0E4]/10 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-[#07452C] dark:text-[#F4F7F2]">
+              Équilibre des assiettes (7 j)
+            </span>
+            <span className="text-[#07452C]/65 dark:text-[#E4F0E4]/70 tabular-nums">
+              {foodSummary.photoCountLast7 > 0
+                ? `${foodSummary.photoCountLast7} photo(s) analysée(s) · `
+                : ''}
+              {foodSummary.totalLast7} repas pris en compte
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            {FOOD_FAMILY_META.map((fam) => {
+              const count = foodSummary.countsByFamily[fam.id];
+              const pct = Math.round((count / foodSummary.maxCount) * 100);
+              return (
+                <div key={fam.id} className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] gap-1">
+                    <span className="truncate text-[#07452C]/75 dark:text-[#E4F0E4]/80">
+                      {fam.shortLabel}
+                    </span>
+                    <span className="tabular-nums font-medium">{count}</span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-[#E4F0E4]/75 dark:bg-[#061810] overflow-hidden">
+                    <div
+                      style={{ width: `${count > 0 ? Math.max(12, pct) : 0}%` }}
+                      className="h-full rounded-full bg-[#1B6849] dark:bg-[#5ECE98] transition-[width] duration-300"
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          {foodSummary.latestAiTip && (
+            <p className="text-xs text-[#07452C]/75 dark:text-[#E4F0E4]/80 flex items-start gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-[#E8774E] shrink-0 mt-0.5" />
+              <span>
+                Dernier repère IA
+                {foodSummary.latestAiTitle ? ` (${foodSummary.latestAiTitle})` : ''} :{' '}
+                {foodSummary.latestAiTip}
+              </span>
+            </p>
+          )}
+        </div>
+      )}
+
       {/* Quiet Quick Actions */}
       <div className="pt-4 border-t border-[#07452C]/10 dark:border-[#E4F0E4]/10 flex flex-wrap items-center justify-between gap-3 text-xs">
         <p className="text-[#07452C]/65 dark:text-[#E4F0E4]/65">
           {profile.gentleMode
             ? 'Mode doux actif : uniquement des repères de régularité, sans chiffres culpabilisants.'
-            : 'Chaque petit pas compte : note tes repas et valide tes habitudes à ton rythme.'}
+            : 'Chaque petit pas compte : photographie ou note tes repas et valide tes habitudes à ton rythme.'}
         </p>
         <div className="flex flex-wrap items-center gap-4">
           <button
             type="button"
-            onClick={() => onNavigate('recettes')}
-            className="inline-flex items-center gap-1 font-medium text-[#1B6849] dark:text-[#E8774E] hover:underline min-h-[36px]"
+            onClick={() => (onOpenMealScanner ? onOpenMealScanner() : onNavigate('recettes'))}
+            className="inline-flex items-center gap-1.5 font-medium text-[#1B6849] dark:text-[#5ECE98] hover:underline min-h-[36px]"
           >
-            <span>Noter un repas</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <Camera className="w-3.5 h-3.5" />
+            <span>Photo / noter un repas</span>
           </button>
           <button
             type="button"

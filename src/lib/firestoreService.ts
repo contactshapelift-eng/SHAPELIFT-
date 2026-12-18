@@ -1258,6 +1258,16 @@ export async function saveFoodLog(
   };
   if (entry.quantityNote) payload.quantityNote = entry.quantityNote.slice(0, 120);
   if (entry.comment) payload.comment = entry.comment.slice(0, 300);
+  if (entry.analyzedByAi === true) payload.analyzedByAi = true;
+  if (entry.aiSummary) payload.aiSummary = entry.aiSummary.slice(0, 360);
+  if (entry.aiTip) payload.aiTip = entry.aiTip.slice(0, 280);
+  const safeThumb =
+    typeof entry.photoThumb === 'string' &&
+    entry.photoThumb.length <= 32000 &&
+    /^data:image\/(jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(entry.photoThumb)
+      ? entry.photoThumb
+      : undefined;
+  if (safeThumb) payload.photoThumb = safeThumb;
 
   await setDoc(doc(db, 'users', uid, 'meal_logs', id), payload);
   return {
@@ -1271,6 +1281,10 @@ export async function saveFoodLog(
     quantityNote: entry.quantityNote,
     comment: entry.comment,
     families: entry.families,
+    analyzedByAi: entry.analyzedByAi === true ? true : undefined,
+    aiSummary: entry.aiSummary ? entry.aiSummary.slice(0, 360) : undefined,
+    aiTip: entry.aiTip ? entry.aiTip.slice(0, 280) : undefined,
+    photoThumb: safeThumb,
     createdAt: new Date().toISOString(),
   };
 }

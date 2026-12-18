@@ -219,6 +219,7 @@ function MainApp() {
 
   const [activeTab, setActiveTab] = useState<TabId>('jardin');
   const [moiInitialSubTab, setMoiInitialSubTab] = useState<'coach' | 'settings'>('coach');
+  const [recipesInitialSubTab, setRecipesInitialSubTab] = useState<'library' | 'planner' | 'journal'>('library');
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [adminDeniedNotice, setAdminDeniedNotice] = useState(false);
@@ -965,6 +966,9 @@ function MainApp() {
     const next = [saved, ...foodLogs].slice(0, 80);
     setFoodLogs(next);
     setCachedModuleData(user.uid, 'meal_logs', next);
+    if (entry.dateKey === getTodayDateKey() && !todayCheckin.mealsDone) {
+      await handleUpdateCheckin({ ...todayCheckin, mealsDone: true });
+    }
   };
 
   const handleDeleteFoodLog = async (id: string) => {
@@ -1172,7 +1176,17 @@ function MainApp() {
     if (id !== 'moi') {
       setMoiInitialSubTab('coach');
     }
+    if (id !== 'recettes') {
+      setRecipesInitialSubTab('library');
+    }
     setActiveTab(id);
+    setMobileMoreOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openMealScanner = () => {
+    setRecipesInitialSubTab('journal');
+    setActiveTab('recettes');
     setMobileMoreOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -1190,11 +1204,13 @@ function MainApp() {
       <aside className="no-print hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-[#07452C]/10 dark:border-[#E4F0E4]/10 bg-white/80 dark:bg-[#0C291C]/70 backdrop-blur-md p-5 justify-between overflow-y-auto">
         <div className="space-y-7">
           <div className="flex items-center gap-2.5 px-2">
-            <span className="h-10 w-10 rounded-2xl bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] flex items-center justify-center shrink-0">
-              <Leaf className="w-5 h-5" />
+            <span className="h-10 w-10 rounded-full bg-[#5ECE98] text-[#071A12] font-display font-extrabold text-base flex items-center justify-center shrink-0">
+              S
             </span>
             <div className="min-w-0">
-              <div className="font-display font-semibold text-base leading-tight">SHAPELIFT</div>
+              <div className="font-display font-bold text-sm tracking-[0.14em] leading-tight">
+                SHAPE<span className="text-[#E8774E]">LIFT</span>
+              </div>
               <div className="text-xs text-[#07452C]/65 dark:text-[#E4F0E4]/65 truncate">
                 {permissions.tierLabel}
               </div>
@@ -1241,10 +1257,12 @@ function MainApp() {
         <div className="max-w-5xl mx-auto px-4 pt-4 sm:px-8 sm:pt-8">
           <div className="no-print lg:hidden flex items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-2">
-              <span className="h-8 w-8 rounded-xl bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] flex items-center justify-center">
-                <Leaf className="w-4 h-4" />
+              <span className="h-8 w-8 rounded-full bg-[#5ECE98] text-[#071A12] font-display font-extrabold text-sm flex items-center justify-center">
+                S
               </span>
-              <span className="text-sm font-semibold tracking-tight">SHAPELIFT</span>
+              <span className="font-display text-sm font-bold tracking-[0.14em]">
+                SHAPE<span className="text-[#E8774E]">LIFT</span>
+              </span>
             </div>
             <PWAInstallButton variant="compact" />
           </div>
@@ -1278,6 +1296,7 @@ function MainApp() {
                 setMoiInitialSubTab('settings');
                 selectTab('moi');
               }}
+              onOpenMealScanner={openMealScanner}
               onToggleSound={handleToggleSound}
               onUpdateCheckin={handleUpdateCheckin}
             />
@@ -1318,6 +1337,8 @@ function MainApp() {
               foodLogs={foodLogs}
               onAddFoodLog={handleAddFoodLog}
               onDeleteFoodLog={handleDeleteFoodLog}
+              user={user}
+              initialSectionTab={recipesInitialSubTab}
             />
           )}
 
@@ -1328,6 +1349,8 @@ function MainApp() {
               workoutLogs={workoutLogs}
               weeklyReviews={weeklyReviews}
               journalEntries={journalEntries}
+              foodLogs={foodLogs}
+              onOpenMealScanner={openMealScanner}
               onSaveWeeklyReview={handleSaveWeeklyReview}
               onSaveJournalEntry={handleSaveJournalEntry}
               onDeleteJournalEntry={handleDeleteJournalEntry}
@@ -1367,6 +1390,7 @@ function MainApp() {
               entitlements={entitlements}
               programBundle={programBundle}
               recipes={recipes}
+              foodLogs={foodLogs}
               isAdmin={isAdmin}
               permissions={permissions}
               onUpdateProfile={handleUpdateProfile}

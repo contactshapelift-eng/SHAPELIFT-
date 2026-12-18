@@ -29,6 +29,7 @@ import {
 import { HEALTH_NOTICE_TEXT, PROGRAM_META } from '../data/demoPrograms';
 import {
   Entitlement,
+  FoodLogEntry,
   LegalDocId,
   ProgramBundle,
   ProgramId,
@@ -61,6 +62,7 @@ interface ProfileAndPrivacyViewProps {
   entitlements: Entitlement[];
   programBundle: ProgramBundle;
   recipes: Recipe[];
+  foodLogs?: FoodLogEntry[];
   isAdmin: boolean;
   permissions?: UserPermissions;
   onUpdateProfile: (next: Partial<UserProfile>) => Promise<void>;
@@ -79,6 +81,7 @@ export const ProfileAndPrivacyView: React.FC<ProfileAndPrivacyViewProps> = ({
   entitlements,
   programBundle,
   recipes,
+  foodLogs = [],
   isAdmin,
   permissions,
   onUpdateProfile,
@@ -403,6 +406,7 @@ export const ProfileAndPrivacyView: React.FC<ProfileAndPrivacyViewProps> = ({
             profile={profile}
             programBundle={programBundle}
             recipes={recipes}
+            foodLogs={foodLogs}
           />
         )
       ) : (

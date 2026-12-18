@@ -3,21 +3,25 @@ import {
   Activity,
   BarChart3,
   BookHeart,
+  Camera,
   Eye,
   EyeOff,
   Film,
   Moon,
   Sparkles,
   Sun,
+  Utensils,
 } from 'lucide-react';
 import {
   DailyCheckin,
+  FoodLogEntry,
   JournalEntry,
   UserProfile,
   WeeklyReview,
   WorkoutLog,
 } from '../types/app';
 import { getIsoWeekKey } from '../lib/firestoreService';
+import { FOOD_FAMILY_META, computeWeeklyFoodSummary } from '../lib/mealAnalysis';
 import { WeeklyReviewModal } from './WeeklyReviewModal';
 import { JournalView } from './JournalView';
 import { BonusLibraryView } from './BonusLibraryView';
@@ -28,6 +32,8 @@ interface TrackingViewProps {
   workoutLogs: WorkoutLog[];
   weeklyReviews: WeeklyReview[];
   journalEntries: JournalEntry[];
+  foodLogs?: FoodLogEntry[];
+  onOpenMealScanner?: () => void;
   onSaveWeeklyReview: (review: Omit<WeeklyReview, 'uid' | 'createdAt' | 'updatedAt'>, isExisting: boolean) => Promise<void>;
   onSaveJournalEntry: (entry: Omit<JournalEntry, 'uid' | 'createdAt' | 'updatedAt'>, isExisting: boolean) => Promise<void>;
   onDeleteJournalEntry: (entryId: string) => Promise<void>;
@@ -87,6 +93,8 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
   workoutLogs,
   weeklyReviews,
   journalEntries,
+  foodLogs = [],
+  onOpenMealScanner,
   onSaveWeeklyReview,
   onSaveJournalEntry,
   onDeleteJournalEntry,
@@ -94,6 +102,7 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
   const [subTab, setSubTab] = useState<'courbes' | 'journal' | 'bonus'>('courbes');
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
   const [showOptionalMetrics, setShowOptionalMetrics] = useState(false);
+  const foodSummary = useMemo(() => computeWeeklyFoodSummary(foodLogs), [foodLogs]);
 
   const currentWeekKey = getIsoWeekKey();
   const currentWeekReview = weeklyReviews.find((r) => r.weekKey === currentWeekKey);
@@ -257,6 +266,80 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
               color="#1B6849"
             />
           </div>
+
+          {/* Weekly Food Variety & AI Meal Insights */}
+          <section className="rounded-3xl bg-white/90 dark:bg-[#0C291C]/90 border border-[#07452C]/10 dark:border-[#E4F0E4]/12 p-5 sm:p-6 space-y-4 shadow-sm">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm sm:text-base font-semibold inline-flex items-center gap-2">
+                  <Utensils className="w-4 h-4 text-[#1B6849] dark:text-[#5ECE98]" />
+                  <span>Variété alimentaire (7 derniers jours)</span>
+                </h3>
+                <p className="text-xs text-[#07452C]/65 dark:text-[#E4F0E4]/65 mt-0.5 tabular-nums">
+                  {foodSummary.totalLast7 > 0
+                    ? `${foodSummary.totalLast7} repas enregistré(s)${
+                        foodSummary.photoCountLast7 > 0
+                          ? ` · ${foodSummary.photoCountLast7} analysé(s) par photo`
+                          : ''
+                      } · Sans calcul de calories`
+                    : 'Issue de tes repas notés et photographiés (sans calcul de calories)'}
+                </p>
+              </div>
+              {onOpenMealScanner && (
+                <button
+                  type="button"
+                  onClick={onOpenMealScanner}
+                  className="min-h-[38px] rounded-xl border border-[#07452C]/15 dark:border-[#E4F0E4]/15 px-3.5 text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#E4F0E4]/50 dark:hover:bg-[#061810]"
+                >
+                  <Camera className="w-3.5 h-3.5 text-[#E8774E]" />
+                  <span>Photographier un repas</span>
+                </button>
+              )}
+            </div>
+
+            {foodSummary.totalLast7 === 0 ? (
+              <p className="text-xs text-[#07452C]/65 dark:text-[#E4F0E4]/65 py-2">
+                Dès que tu notes ou photographies un repas dans Alimentation → Journal repas, la répartition des familles alimentaires apparaît ici.
+              </p>
+            ) : (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+                  {FOOD_FAMILY_META.map((fam) => {
+                    const count = foodSummary.countsByFamily[fam.id];
+                    const pct = Math.round((count / foodSummary.maxCount) * 100);
+                    return (
+                      <div key={fam.id} className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs gap-1">
+                          <span className="truncate text-[#07452C]/80 dark:text-[#E4F0E4]/85">
+                            {fam.shortLabel}
+                          </span>
+                          <span className="font-semibold tabular-nums">{count}</span>
+                        </div>
+                        <div className="h-2 w-full rounded-full bg-[#E4F0E4]/80 dark:bg-[#061810] overflow-hidden">
+                          <div
+                            style={{ width: `${count > 0 ? Math.max(12, pct) : 0}%` }}
+                            className="h-full rounded-full bg-[#1B6849] dark:bg-[#5ECE98] transition-[width] duration-300"
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                {foodSummary.latestAiTip && (
+                  <div className="rounded-2xl bg-[#FBFCF6] dark:bg-[#061810] border border-[#07452C]/10 dark:border-[#E4F0E4]/10 px-4 py-3 text-xs text-[#07452C]/80 dark:text-[#E4F0E4]/82 flex items-start gap-2">
+                    <Sparkles className="w-4 h-4 text-[#E8774E] shrink-0 mt-0.5" />
+                    <span>
+                      <strong>
+                        Dernier repère IA
+                        {foodSummary.latestAiTitle ? ` · ${foodSummary.latestAiTitle}` : ''} :
+                      </strong>{' '}
+                      {foodSummary.latestAiTip}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
 
           {/* Past Weekly Reviews */}
           {weeklyReviews.length > 0 && (

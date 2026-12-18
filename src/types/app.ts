@@ -423,7 +423,21 @@ export interface FoodLogEntry {
   quantityNote?: string;
   comment?: string;
   families: FoodFamilyTag[];
+  analyzedByAi?: boolean;
+  aiSummary?: string;
+  aiTip?: string;
+  photoThumb?: string;
   createdAt?: unknown;
+}
+
+export interface MealPhotoAnalysis {
+  title: string;
+  mealType: FoodMealType;
+  foods: string;
+  quantityNote: string;
+  families: FoodFamilyTag[];
+  aiSummary: string;
+  aiTip: string;
 }
 
 export type LibraryCategory = 'Ebooks' | 'Guides PDF' | 'Templates' | 'Audios' | 'Fiches pratiques';

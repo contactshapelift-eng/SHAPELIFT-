@@ -59,8 +59,55 @@ const NAV_LINKS: { id: PublicPageId; label: string }[] = [
   { id: 'methode', label: 'Méthode' },
   { id: 'programmes', label: 'Programmes' },
   { id: 'application', label: 'Application' },
-  { id: 'blog', label: 'Blog' },
   { id: 'communaute', label: 'Communauté' },
+  { id: 'blog', label: 'Blog' },
+];
+
+const SHOWCASE_PILLARS = [
+  {
+    id: 'journee',
+    title: 'Ma journée',
+    description: 'Missions, routine, repas et activité du jour au même endroit.',
+    icon: Calendar,
+    image: '/src/assets/images/sanctuary_botanical_hero_1796327931367.jpg',
+    imageAlt: 'Espace calme et botanique pour suivre sa routine quotidienne',
+    cardKicker: 'Rituel du jour',
+    cardTitle: 'Un cap clair en moins de 30 secondes',
+    cardMeta: '4 piliers · jour de repos offert · Mode doux',
+  },
+  {
+    id: 'alimentation',
+    title: 'Alimentation',
+    description: 'Photo IA des repas, journal sans calories, recettes, menus et courses.',
+    icon: Utensils,
+    image: '/src/assets/images/recipe_bowl_quinoa_1796330988936.jpg',
+    imageAlt: 'Bol de saison composé de quinoa, pois chiches rôtis, avocat et herbes fraîches',
+    cardKicker: 'Suggestion du jour',
+    cardTitle: 'Bol de saison, légumineuses et quinoa',
+    cardMeta: '25 min · économique · riche en fibres',
+  },
+  {
+    id: 'bibliotheque',
+    title: 'Bibliothèque',
+    description: 'Ebooks, guides, templates et fiches pratiques selon ton offre.',
+    icon: BookOpen,
+    image: '/src/assets/images/program_minceur_90_1796327932390.jpg',
+    imageAlt: 'Moment de lecture bien-être avec infusion aux herbes et figues fraîches',
+    cardKicker: 'Ressources incluses',
+    cardTitle: 'Guides concrets et fiches à garder',
+    cardMeta: 'Lecture calme · accessible hors ligne',
+  },
+  {
+    id: 'accompagnement',
+    title: 'Accompagnement',
+    description: 'Communauté, défis, coach IA éducatif et rendez-vous Premium.',
+    icon: HeartHandshake,
+    image: '/src/assets/images/recipe_smoothie_green_1796330987878.jpg',
+    imageAlt: 'Smoothie vert frais préparé dans un cadre lumineux',
+    cardKicker: 'Soutien continu',
+    cardTitle: 'Coach éducatif et groupes bienveillants',
+    cardMeta: 'Adapté à tes repas récents · sans jugement',
+  },
 ];
 
 const APP_MODULES_PREVIEW = [
@@ -101,8 +148,8 @@ const APP_MODULES_PREVIEW = [
       'Du thiéboudienne léger au bol quinoa, du mafé patate douce aux soupes express : cuisine avec un mode plein écran étape par étape et génère ta liste de courses.',
     image: '/src/assets/images/recipe_bowl_quinoa_1796330988936.jpg',
     points: [
+      'Analyse photo IA des repas : photographie ton assiette pour repérer les familles (sans calories)',
       'Mode Cuisine plein écran avec minuteurs et écran maintenu allumé',
-      'Journal alimentaire pédagogique par familles (sans calcul obligatoire)',
       'Planificateur hebdomadaire et liste de courses regroupée par rayon',
     ],
   },
@@ -179,7 +226,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
 }) => {
   const { resolved, setPreference } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [activePreviewId, setActivePreviewId] = useState<string>('jardin');
+  const [activeShowcaseId, setActiveShowcaseId] = useState<string>('alimentation');
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
   const [blogCategory, setBlogCategory] = useState<string>('Tous');
   const [selectedArticle, setSelectedArticle] = useState<BlogArticle | null>(null);
@@ -190,7 +237,8 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
   const [newsletterStatus, setNewsletterStatus] = useState<{ ok: boolean; text: string } | null>(null);
 
   const visibleOffers = (offers.length > 0 ? offers : DEFAULT_OFFERS).filter((o) => o.active !== false);
-  const activePreview = APP_MODULES_PREVIEW.find((m) => m.id === activePreviewId) || APP_MODULES_PREVIEW[0];
+  const activeShowcase =
+    SHOWCASE_PILLARS.find((item) => item.id === activeShowcaseId) || SHOWCASE_PILLARS[1];
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -292,17 +340,17 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
             key={offer.id}
             className={`rounded-3xl p-6 flex flex-col justify-between border transition-shadow ${
               offer.highlighted
-                ? 'bg-[#07452C] text-[#FBFCF6] border-[#07452C] shadow-lg'
+                ? 'bg-[#071A12] text-[#FBFCF6] border-[#5ECE98]/35 shadow-xl'
                 : 'bg-white dark:bg-[#0C291C] text-[#07452C] dark:text-[#F4F7F2] border-[#07452C]/12 dark:border-[#E4F0E4]/12'
             }`}
           >
             <div>
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold tracking-wide uppercase">
+                <h3 className="text-base font-semibold tracking-tight">
                   {offer.name}
                 </h3>
                 {offer.highlighted && (
-                  <span className="text-xs font-medium text-[#FFB79D]">Recommandée</span>
+                  <span className="text-xs font-semibold text-[#5ECE98]">Recommandée</span>
                 )}
               </div>
               <p
@@ -346,10 +394,10 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                   href={offer.whopCheckoutUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={`w-full min-h-[46px] rounded-2xl px-4 py-2.5 text-sm font-medium inline-flex items-center justify-center transition-opacity hover:opacity-95 ${
+                  className={`w-full min-h-[46px] rounded-full px-4 py-2.5 text-sm font-semibold inline-flex items-center justify-center transition-opacity hover:opacity-95 ${
                     offer.highlighted
-                      ? 'bg-[#E8774E] text-[#FBFCF6]'
-                      : 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6]'
+                      ? 'bg-[#5ECE98] text-[#071A12]'
+                      : 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] dark:text-[#071A12]'
                   }`}
                 >
                   Payer {offer.name} avec Whop
@@ -358,10 +406,10 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenAuth('signup', offer.name)}
-                  className={`w-full min-h-[46px] rounded-2xl px-4 py-2.5 text-sm font-medium transition-opacity hover:opacity-95 ${
+                  className={`w-full min-h-[46px] rounded-full px-4 py-2.5 text-sm font-semibold transition-opacity hover:opacity-95 ${
                     offer.highlighted
-                      ? 'bg-[#E8774E] text-[#FBFCF6]'
-                      : 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6]'
+                      ? 'bg-[#5ECE98] text-[#071A12]'
+                      : 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] dark:text-[#071A12]'
                   }`}
                 >
                   Choisir {offer.name}
@@ -433,8 +481,8 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
 
   return (
     <div className="min-h-screen bg-[#FBFCF6] dark:bg-[#061810] text-[#07452C] dark:text-[#F4F7F2] flex flex-col">
-      {/* Strict 3-zone sticky header */}
-      <header className="sticky top-0 z-40 bg-[#FBFCF6]/92 dark:bg-[#061810]/92 backdrop-blur-md border-b border-[#07452C]/10 dark:border-[#E4F0E4]/10">
+      {/* Strict 3-zone sticky header (deep obsidian anchor matching editorial hero) */}
+      <header className="sticky top-0 z-40 bg-[#071A12]/95 backdrop-blur-md border-b border-white/10 text-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-6">
           {/* Zone 1: Brand wordmark */}
           <button
@@ -442,10 +490,12 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
             onClick={() => onNavigatePage('accueil')}
             className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0"
           >
-            <span className="h-9 w-9 rounded-xl bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] flex items-center justify-center">
-              <Leaf className="w-4 h-4" />
+            <span className="h-9 w-9 rounded-full bg-[#5ECE98] text-[#071A12] font-display font-extrabold text-sm flex items-center justify-center">
+              S
             </span>
-            <span className="font-display font-semibold tracking-tight text-base">SHAPELIFT</span>
+            <span className="font-display font-bold tracking-[0.14em] text-sm text-white">
+              SHAPE<span className="text-[#E8774E]">LIFT</span>
+            </span>
           </button>
 
           {/* Zone 2: 5 single-line links (desktop) */}
@@ -457,8 +507,8 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                 onClick={() => onNavigatePage(link.id)}
                 className={`text-sm whitespace-nowrap transition-colors ${
                   activePage === link.id
-                    ? 'font-semibold text-[#07452C] dark:text-[#E8774E]'
-                    : 'text-[#07452C]/75 dark:text-[#E4F0E4]/75 hover:text-[#07452C] dark:hover:text-[#FBFCF6]'
+                    ? 'font-semibold text-[#5ECE98]'
+                    : 'text-[#DCEAE2]/85 hover:text-white'
                 }`}
               >
                 {link.label}
@@ -471,14 +521,14 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
             <button
               type="button"
               onClick={handlePrimaryCta}
-              className="min-h-[40px] rounded-xl bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] px-4 py-2 text-xs sm:text-sm font-medium whitespace-nowrap hover:opacity-95 transition-opacity"
+              className="min-h-[40px] rounded-full bg-[#5ECE98] text-[#071A12] px-5 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap hover:bg-[#70D9A6] transition-colors"
             >
-              {isSignedIn ? 'Ouvrir mon jardin' : 'Espace cliente'}
+              {isSignedIn ? 'Ouvrir mon jardin' : 'Mon espace'}
             </button>
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
-              className="lg:hidden min-h-[40px] min-w-[40px] rounded-xl border border-[#07452C]/15 dark:border-[#E4F0E4]/15 flex items-center justify-center"
+              className="lg:hidden min-h-[40px] min-w-[40px] rounded-full border border-white/15 text-white flex items-center justify-center hover:bg-white/10"
               aria-label={mobileMenuOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
               aria-expanded={mobileMenuOpen}
             >
@@ -489,12 +539,14 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
 
         {/* Mobile navigation drawer */}
         {mobileMenuOpen && (
-          <div className="lg:hidden border-t border-[#07452C]/10 dark:border-[#E4F0E4]/10 bg-[#FBFCF6] dark:bg-[#061810] px-4 py-4 space-y-1">
+          <div className="lg:hidden border-t border-white/10 bg-[#071A12] px-4 py-4 space-y-1 text-white">
             <button
               type="button"
               onClick={() => onNavigatePage('accueil')}
               className={`w-full text-left px-3 py-3 rounded-xl text-sm ${
-                activePage === 'accueil' ? 'bg-[#E4F0E4] dark:bg-[#0C291C] font-semibold' : ''
+                activePage === 'accueil'
+                  ? 'bg-white/10 text-[#5ECE98] font-semibold'
+                  : 'text-[#DCEAE2]'
               }`}
             >
               Accueil
@@ -505,12 +557,24 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                 type="button"
                 onClick={() => onNavigatePage(link.id)}
                 className={`w-full text-left px-3 py-3 rounded-xl text-sm ${
-                  activePage === link.id ? 'bg-[#E4F0E4] dark:bg-[#0C291C] font-semibold' : ''
+                  activePage === link.id
+                    ? 'bg-white/10 text-[#5ECE98] font-semibold'
+                    : 'text-[#DCEAE2]'
                 }`}
               >
                 {link.label}
               </button>
             ))}
+            <div className="pt-3 mt-2 border-t border-white/10">
+              <button
+                type="button"
+                onClick={() => setPreference(resolved === 'dark' ? 'light' : 'dark')}
+                className="w-full inline-flex items-center justify-center gap-2 min-h-[42px] rounded-xl border border-white/15 px-3 text-xs font-medium text-[#DCEAE2] hover:bg-white/10"
+              >
+                {resolved === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                <span>{resolved === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}</span>
+              </button>
+            </div>
           </div>
         )}
       </header>
@@ -519,66 +583,83 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
         {/* ================= ACCUEIL ================= */}
         {activePage === 'accueil' && (
           <div className="space-y-20 sm:space-y-24 pb-20">
-            {/* Hero */}
-            <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-12">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-                <div className="lg:col-span-6 space-y-6">
-                  <p className="text-xs sm:text-sm font-medium text-[#1B6849] dark:text-[#E8774E]">
-                    Écosystème digital de remise en forme · Afrique francophone & Europe
-                  </p>
-                  <h1 className="text-3xl sm:text-4xl lg:text-[2.75rem] font-semibold leading-[1.15] tracking-tight">
-                    « Tu n’as pas besoin d’un nouveau régime. Tu as besoin d’une méthode qui t’accompagne. »
-                  </h1>
-                  <p className="text-base sm:text-lg text-[#07452C]/78 dark:text-[#E4F0E4]/82 leading-relaxed max-w-xl">
-                    Alimentation, activité physique, organisation et motivation : découvre un programme progressif pour construire des habitudes plus saines à ton rythme.
-                  </p>
-                  <div className="flex flex-wrap gap-3 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => onNavigatePage('methode')}
-                      className="min-h-[48px] rounded-2xl bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] px-6 py-3 text-sm font-medium inline-flex items-center gap-2 hover:opacity-95"
-                    >
-                      <span>Découvrir le programme</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onNavigatePage('programmes')}
-                      className="min-h-[48px] rounded-2xl border border-[#07452C]/25 dark:border-[#E4F0E4]/25 px-5 py-3 text-sm font-medium hover:bg-[#E4F0E4]/60 dark:hover:bg-[#0C291C]"
-                    >
-                      Voir les offres
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onNavigatePage('application')}
-                      className="min-h-[48px] rounded-2xl px-4 py-3 text-sm font-medium text-[#1B6849] dark:text-[#E8774E] hover:underline underline-offset-4"
-                    >
-                      Découvrir l’application
-                    </button>
+            {/* Full-bleed dark forest editorial hero */}
+            <section className="relative overflow-hidden bg-[#071A12] text-[#F4F7F2]">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-28 -right-24 h-[460px] w-[540px] rounded-full bg-[radial-gradient(circle,rgba(94,206,152,0.22)_0%,rgba(228,240,228,0.09)_46%,transparent_72%)] blur-2xl"
+              />
+              <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20 min-h-[calc(100vh-4rem)] flex items-center">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center w-full">
+                  <div className="lg:col-span-6 space-y-6">
+                    <p className="text-xs sm:text-sm font-medium text-[#5ECE98]">
+                      Programme 12 semaines · Afrique francophone & Europe
+                    </p>
+                    <h1 className="font-display text-[2.25rem] sm:text-5xl lg:text-[3.5rem] font-extrabold leading-[1.08] tracking-[-0.025em] text-white">
+                      Tu n’as pas besoin d’un nouveau régime. Tu as besoin d’une{' '}
+                      <span className="relative inline-block text-[#5ECE98]">
+                        méthode
+                        <svg
+                          viewBox="0 0 240 16"
+                          fill="none"
+                          aria-hidden="true"
+                          className="absolute -bottom-1.5 left-0 w-full h-3 text-[#E8774E]"
+                          preserveAspectRatio="none"
+                        >
+                          <path
+                            d="M3 11.5C62 3.5 168 3 237 10.5"
+                            stroke="currentColor"
+                            strokeWidth="3.5"
+                            strokeLinecap="round"
+                          />
+                        </svg>
+                      </span>{' '}
+                      qui t’accompagne.
+                    </h1>
+                    <p className="text-base sm:text-lg text-[#D2E2DA] leading-relaxed max-w-xl">
+                      Alimentation, activité physique, organisation et motivation : découvre un programme progressif pour construire des habitudes plus saines à ton rythme, sans culpabilité.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-3.5 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => onNavigatePage('programmes')}
+                        className="min-h-[50px] rounded-full bg-[#5ECE98] text-[#071A12] px-7 py-3.5 text-sm font-semibold inline-flex items-center gap-2 hover:bg-[#70D9A6] transition-colors"
+                      >
+                        <span>Découvrir le programme</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onNavigatePage('application')}
+                        className="min-h-[50px] rounded-full border border-white/22 bg-white/[0.03] text-white px-7 py-3.5 text-sm font-medium hover:bg-white/10 transition-colors"
+                      >
+                        Découvrir l’application
+                      </button>
+                    </div>
+                    <p className="text-xs text-[#A8C0B4]">
+                      Plateforme éducative réservée aux adultes (18+) · Ne remplace pas un suivi médical.
+                    </p>
                   </div>
-                  <p className="text-xs text-[#07452C]/65 dark:text-[#E4F0E4]/65">
-                    Plateforme éducative réservée aux adultes (18+) · Ne remplace pas un suivi médical.
-                  </p>
-                </div>
 
-                <div className="lg:col-span-6">
-                  <div className="relative rounded-[2rem] overflow-hidden aspect-[4/3] sm:aspect-[5/4] bg-[#E4F0E4] dark:bg-[#0C291C] shadow-md">
-                    <img
-                      src="/src/assets/images/sanctuary_botanical_hero_1796327931367.jpg"
-                      alt="Atmosphère botanique apaisante de SHAPELIFT Mon Jardin"
-                      className="w-full h-full object-cover"
-                    />
-                    <div
-                      className="absolute inset-0 bg-gradient-to-t from-[#07452C]/70 via-transparent to-transparent"
-                      aria-hidden="true"
-                    />
-                    <div className="absolute bottom-5 left-5 right-5 text-[#FBFCF6]">
-                      <p className="text-xs text-[#E4F0E4]/90">
-                        Application installable · Fonctionne aussi hors ligne
-                      </p>
-                      <p className="mt-1 text-base sm:text-lg font-medium">
-                        30 jours pour démarrer, 12 semaines pour devenir autonome.
-                      </p>
+                  <div className="lg:col-span-6 lg:pl-4">
+                    <div className="relative rounded-[2rem] overflow-hidden aspect-[4/5] max-h-[580px] w-full bg-[#0D2B1F] shadow-2xl">
+                      <img
+                        src="/src/assets/images/program_forme_30_1796327931193.jpg"
+                        alt="Espace lumineux et apaisant avec tapis de sport pour la remise en forme à la maison"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                      <div
+                        className="absolute inset-0 bg-gradient-to-t from-[#071A12]/70 via-transparent to-transparent"
+                        aria-hidden="true"
+                      />
+                      <div className="absolute bottom-5 left-5 right-5 sm:right-auto sm:min-w-[240px] rounded-2xl bg-[#0A2017]/95 backdrop-blur-md border border-white/12 px-5 py-4 text-white shadow-xl">
+                        <p className="text-xs font-medium text-[#A8C0B4]">Ma progression</p>
+                        <div className="mt-1 flex items-baseline gap-1.5 tabular-nums">
+                          <span className="font-display text-2xl font-bold text-[#5ECE98]">12</span>
+                          <span className="text-xs text-[#D6E8DE]">semaines · À ton rythme</span>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -615,7 +696,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
                 <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                   <div className="max-w-2xl">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-[#1B6849] dark:text-[#E8774E]">
+                    <p className="text-xs font-semibold text-[#1B6849] dark:text-[#5ECE98]">
                       La méthode SHAPELIFT
                     </p>
                     <h2 className="mt-2 text-2xl sm:text-3xl font-semibold tracking-tight">
@@ -682,72 +763,83 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
               </div>
             </section>
 
-            {/* Interactive App Preview */}
-            <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-              <div className="max-w-2xl">
-                <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight">
-                  Tout ton écosystème dans une seule application
-                </h2>
-                <p className="mt-2 text-sm sm:text-base text-[#07452C]/75 dark:text-[#E4F0E4]/80">
-                  Installable sur Android, iPhone et ordinateur, utilisable même quand ta connexion faiblit.
-                </p>
-              </div>
+            {/* Full-bleed Deep Emerald App Showcase Band (high-contrast ivory/mint on #053D25) */}
+            <section className="bg-[#053D25] text-[#F4F7F2] py-16 sm:py-24">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+                  <div className="lg:col-span-6 space-y-7">
+                    <div className="space-y-3">
+                      <p className="text-xs sm:text-sm font-medium text-[#5ECE98]">
+                        L’application · Installable & utilisable hors ligne
+                      </p>
+                      <h2 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-white leading-tight">
+                        Tout ton écosystème dans une seule application
+                      </h2>
+                      <p className="text-sm sm:text-base text-[#D6E8DE] leading-relaxed max-w-xl">
+                        Un tableau de bord clair, sans surcharge. Tu vois ce qui compte aujourd’hui, tu coches ce que tu as fait, tu photographies tes repas si tu le souhaites, et tu avances.
+                      </p>
+                    </div>
 
-              <div className="flex flex-wrap gap-2">
-                {APP_MODULES_PREVIEW.map((mod) => {
-                  const Icon = mod.icon;
-                  const active = mod.id === activePreview.id;
-                  return (
-                    <button
-                      key={mod.id}
-                      type="button"
-                      onClick={() => setActivePreviewId(mod.id)}
-                      className={`min-h-[42px] rounded-2xl px-4 py-2 text-xs sm:text-sm font-medium inline-flex items-center gap-2 transition-colors ${
-                        active
-                          ? 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6]'
-                          : 'bg-[#E4F0E4]/70 dark:bg-[#0C291C] text-[#07452C]/80 dark:text-[#E4F0E4]/80 hover:bg-[#E4F0E4]'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" />
-                      <span>{mod.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      {SHOWCASE_PILLARS.map((pillar) => {
+                        const Icon = pillar.icon;
+                        const isActive = pillar.id === activeShowcase.id;
+                        return (
+                          <button
+                            key={pillar.id}
+                            type="button"
+                            onClick={() => setActiveShowcaseId(pillar.id)}
+                            aria-pressed={isActive}
+                            className={`rounded-2xl p-5 text-left transition-colors border space-y-2.5 ${
+                              isActive
+                                ? 'bg-white/[0.11] border-[#5ECE98]/60'
+                                : 'bg-white/[0.05] border-white/10 hover:bg-white/[0.09]'
+                            }`}
+                          >
+                            <Icon className="w-5 h-5 text-[#E8774E]" />
+                            <h3 className="text-base font-semibold text-white">{pillar.title}</h3>
+                            <p className="text-xs sm:text-sm text-[#CFE3D8] leading-relaxed">
+                              {pillar.description}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
 
-              <div className="rounded-3xl overflow-hidden bg-white dark:bg-[#0C291C] border border-[#07452C]/10 dark:border-[#E4F0E4]/10 grid grid-cols-1 lg:grid-cols-12">
-                <div className="lg:col-span-6 aspect-[16/11] lg:aspect-auto bg-[#E4F0E4] dark:bg-[#061810]">
-                  <img
-                    src={activePreview.image}
-                    alt={activePreview.title}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-                <div className="lg:col-span-6 p-7 sm:p-10 flex flex-col justify-center space-y-5">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#1B6849] dark:text-[#E8774E]">
-                    {activePreview.label}
-                  </p>
-                  <h3 className="text-2xl font-semibold leading-snug">{activePreview.title}</h3>
-                  <p className="text-sm text-[#07452C]/78 dark:text-[#E4F0E4]/80 leading-relaxed">
-                    {activePreview.summary}
-                  </p>
-                  <ul className="space-y-2.5 text-sm">
-                    {activePreview.points.map((pt) => (
-                      <li key={pt} className="flex items-start gap-2.5">
-                        <Check className="w-4 h-4 text-[#E8774E] shrink-0 mt-1" />
-                        <span>{pt}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="pt-2">
-                    <button
-                      type="button"
-                      onClick={() => onNavigatePage('application')}
-                      className="text-sm font-medium text-[#1B6849] dark:text-[#E8774E] inline-flex items-center gap-1.5 hover:underline"
-                    >
-                      <span>Voir tous les modules</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => onNavigatePage('application')}
+                        className="min-h-[50px] rounded-full bg-[#E8774E] text-[#071A12] px-7 py-3.5 text-sm font-semibold inline-flex items-center gap-2 hover:bg-[#F08862] transition-colors"
+                      >
+                        <span>Voir l’application en détail</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="lg:col-span-6">
+                    <div className="relative rounded-[2rem] overflow-hidden aspect-[4/3] sm:aspect-[5/4] bg-[#042A19] shadow-2xl">
+                      <img
+                        src={activeShowcase.image}
+                        alt={activeShowcase.imageAlt}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                      <div
+                        className="absolute inset-0 bg-gradient-to-t from-[#041F13]/65 via-transparent to-transparent"
+                        aria-hidden="true"
+                      />
+                      <div className="absolute bottom-5 left-5 right-5 sm:right-auto sm:max-w-xs rounded-2xl bg-[#0A1F17]/95 backdrop-blur-md border border-white/12 p-5 text-white shadow-xl space-y-1">
+                        <p className="text-xs font-medium text-[#A8C0B4]">
+                          {activeShowcase.cardKicker}
+                        </p>
+                        <p className="font-display text-base font-semibold text-white leading-snug">
+                          {activeShowcase.cardTitle}
+                        </p>
+                        <p className="text-xs text-[#CFE3D8] pt-0.5">{activeShowcase.cardMeta}</p>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -847,8 +939,8 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
 
             {/* Final CTA */}
             <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-5">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#E8774E]">
-                « SHAPELIFT — Chaque jour, un pas de plus vers une meilleure version de toi. »
+              <p className="text-xs sm:text-sm font-medium text-[#1B6849] dark:text-[#5ECE98]">
+                SHAPELIFT — Chaque jour, un pas de plus vers une meilleure version de toi.
               </p>
               <h2 className="text-2xl sm:text-4xl font-semibold tracking-tight">
                 Prête à cultiver des habitudes qui te ressemblent ?
@@ -857,14 +949,14 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenAuth('signup')}
-                  className="min-h-[48px] rounded-2xl bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] px-7 py-3 text-sm font-medium hover:opacity-95"
+                  className="min-h-[48px] rounded-full bg-[#07452C] dark:bg-[#5ECE98] text-[#FBFCF6] dark:text-[#071A12] px-7 py-3 text-sm font-semibold hover:opacity-95"
                 >
                   Créer mon compte
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigatePage('programmes')}
-                  className="min-h-[48px] rounded-2xl border border-[#07452C]/25 dark:border-[#E4F0E4]/25 px-6 py-3 text-sm font-medium hover:bg-[#E4F0E4]/60 dark:hover:bg-[#0C291C]"
+                  className="min-h-[48px] rounded-full border border-[#07452C]/25 dark:border-[#E4F0E4]/25 px-6 py-3 text-sm font-medium hover:bg-[#E4F0E4]/60 dark:hover:bg-[#0C291C]"
                 >
                   Comparer les offres
                 </button>
@@ -1010,7 +1102,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
             <section className="rounded-3xl bg-[#E4F0E4]/65 dark:bg-[#0C291C] border border-[#07452C]/10 dark:border-[#E4F0E4]/10 p-7 space-y-2.5">
               <h2 className="text-lg font-semibold">Paiement & activation de ton accès</h2>
               <p className="text-sm text-[#07452C]/80 dark:text-[#E4F0E4]/80 leading-relaxed">
-                Les paiements sont traités exclusivement par un prestataire externe sécurisé (carte bancaire en Europe/international et Mobile Money en Afrique francophone selon le prestataire configuré : Stripe, FedaPay, CinetPay, Paystack, Maketou, Chariow ou Systeme.io). Aucune donnée bancaire n’est stockée dans SHAPELIFT. Après validation du paiement, ton accès est débloqué par code unique, attribution sur ton e-mail ou webhook serveur vérifié.
+                Les paiements sont traités exclusivement via un prestataire externe sécurisé, principalement <strong>Whop</strong> (ainsi que tout autre prestataire configuré : carte bancaire en Europe/international et Mobile Money en Afrique francophone). Aucune donnée bancaire n’est stockée dans SHAPELIFT. Après validation du paiement, ton accès est débloqué via vérification Whop, webhook serveur signé, attribution sur ton e-mail ou code d’accès unique.
               </p>
             </section>
           </div>
@@ -1201,11 +1293,13 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-8">
             <div className="md:col-span-5 space-y-3">
-              <div className="flex items-center gap-2">
-                <span className="h-8 w-8 rounded-xl bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] flex items-center justify-center">
-                  <Leaf className="w-4 h-4" />
+              <div className="flex items-center gap-2.5">
+                <span className="h-8 w-8 rounded-full bg-[#5ECE98] text-[#071A12] font-display font-extrabold text-xs flex items-center justify-center">
+                  S
                 </span>
-                <span className="font-display font-semibold tracking-tight">SHAPELIFT</span>
+                <span className="font-display font-bold tracking-[0.14em] text-sm">
+                  SHAPE<span className="text-[#E8774E]">LIFT</span>
+                </span>
               </div>
               <p className="text-xs sm:text-sm text-[#07452C]/75 dark:text-[#E4F0E4]/75 max-w-sm leading-relaxed">
                 Plateforme éducative de remise en forme, nutrition apaisée et habitudes durables. Réservée aux adultes (18+).
