@@ -4,6 +4,7 @@ import { Timestamp } from 'firebase/firestore';
 import {
   ArrowLeft,
   BarChart3,
+  Bell,
   BookOpen,
   Calendar,
   Check,
@@ -49,6 +50,7 @@ import {
   Recipe,
 } from '../types/app';
 import { AdminContentManager } from './AdminContentManager';
+import { AdminRemindersTab } from './AdminRemindersTab';
 import {
   AdminAppointmentsTab,
   AdminModerationTab,
@@ -65,7 +67,15 @@ interface AdminPanelModalProps {
   onOffersChanged?: () => Promise<void>;
 }
 
-type AdminTabId = 'stats' | 'access' | 'members' | 'content' | 'offers' | 'moderation' | 'appointments';
+type AdminTabId =
+  | 'stats'
+  | 'access'
+  | 'members'
+  | 'content'
+  | 'offers'
+  | 'reminders'
+  | 'moderation'
+  | 'appointments';
 
 function formatFirestoreDate(value: unknown): string {
   if (!value) return 'Aucune';
@@ -434,7 +444,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               ['access', 'Accès & Codes', KeyRound],
               ['members', `Membres (${members.length})`, Users],
               ['content', 'Contenus & JSON', BookOpen],
-              ['offers', 'Offres & Promos', Tag],
+              ['offers', 'Offres & Whop', Tag],
+              ['reminders', 'Rappels', Bell],
               ['moderation', 'Modération', Flag],
               ['appointments', 'Premium RDV', Calendar],
             ] as [AdminTabId, string, React.ElementType][]
@@ -954,13 +965,18 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           <AdminContentManager recipes={recipes} onContentChanged={onContentChanged} />
         )}
 
-        {/* TAB 5: OFFERS & PROMOS */}
-        {activeTab === 'offers' && <AdminOffersTab onOffersChanged={onOffersChanged} />}
+        {/* TAB 5: OFFERS & WHOP */}
+        {activeTab === 'offers' && (
+          <AdminOffersTab user={user} onOffersChanged={onOffersChanged} />
+        )}
 
-        {/* TAB 6: COMMUNITY MODERATION */}
+        {/* TAB 6: AUTOMATED REMINDERS */}
+        {activeTab === 'reminders' && <AdminRemindersTab user={user} />}
+
+        {/* TAB 7: COMMUNITY MODERATION */}
         {activeTab === 'moderation' && <AdminModerationTab />}
 
-        {/* TAB 7: PREMIUM APPOINTMENTS */}
+        {/* TAB 8: PREMIUM APPOINTMENTS */}
         {activeTab === 'appointments' && <AdminAppointmentsTab />}
       </div>
     </div>

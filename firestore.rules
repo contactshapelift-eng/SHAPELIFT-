@@ -62,7 +62,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'uid', 'email', 'displayName', 'adultConfirmed', 'healthNoticeAccepted',
           'onboardingCompleted', 'programId', 'goal', 'preferredMoment', 'pace', 'activityLevel',
-          'diet', 'allergies', 'reminderTime', 'reminderChannel', 'dataConsentAccepted', 'remindersConsentAccepted',
+          'diet', 'allergies', 'reminderTime', 'reminderChannel', 'reminderTone', 'timezone', 'dataConsentAccepted', 'remindersConsentAccepted',
           'gentleMode', 'gentleModeReason', 'theme', 'soundAmbientEnabled', 'soundAmbientType',
           'restDaysUsedWeeks', 'weeklyHabitsDone', 'country', 'marketingConsent', 'termsAccepted',
           'completedWeeks', 'createdAt', 'updatedAt'
@@ -83,6 +83,8 @@ service cloud.firestore {
         && (!('allergies' in data) || (data.allergies is list && data.allergies.size() <= 12 && (data.allergies.size() == 0 || (data.allergies[0] is string && data.allergies[0].size() <= 40))))
         && (!('reminderTime' in data) || (data.reminderTime is string && data.reminderTime.size() <= 5 && data.reminderTime.matches('^([01]?[0-9]|2[0-3]):[0-5][0-9]$')))
         && (!('reminderChannel' in data) || data.reminderChannel in ['device', 'email', 'none'])
+        && (!('reminderTone' in data) || data.reminderTone in ['doux', 'motivant', 'equilibre'])
+        && (!('timezone' in data) || (data.timezone is string && data.timezone.size() >= 1 && data.timezone.size() <= 64))
         && (!('dataConsentAccepted' in data) || data.dataConsentAccepted is bool)
         && (!('remindersConsentAccepted' in data) || data.remindersConsentAccepted is bool)
         && (!('gentleModeReason' in data) || data.gentleModeReason in ['none', 'postpartum', 'eating_disorder_history', 'preference'])
@@ -369,7 +371,7 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'displayName', 'adultConfirmed', 'healthNoticeAccepted', 'onboardingCompleted',
           'programId', 'goal', 'preferredMoment', 'pace', 'activityLevel', 'diet', 'allergies',
-          'reminderTime', 'reminderChannel', 'dataConsentAccepted', 'remindersConsentAccepted',
+          'reminderTime', 'reminderChannel', 'reminderTone', 'timezone', 'dataConsentAccepted', 'remindersConsentAccepted',
           'gentleMode', 'gentleModeReason', 'theme', 'soundAmbientEnabled', 'soundAmbientType',
           'restDaysUsedWeeks', 'weeklyHabitsDone', 'country', 'marketingConsent', 'termsAccepted',
           'completedWeeks', 'updatedAt'
@@ -668,7 +670,7 @@ service cloud.firestore {
       allow create, update: if isAdmin()
         && isValidPlanTier(offerId)
         && incoming().keys().hasAll(['id', 'tier', 'name', 'priceEur', 'priceXof', 'durationDays', 'active', 'updatedAt'])
-        && incoming().keys().hasOnly(['id', 'tier', 'name', 'priceEur', 'priceXof', 'durationDays', 'active', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'tier', 'name', 'priceEur', 'priceXof', 'durationDays', 'active', 'whopPlanId', 'whopCheckoutUrl', 'updatedAt'])
         && incoming().id == offerId
         && isValidPlanTier(incoming().tier)
         && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 60
@@ -676,6 +678,8 @@ service cloud.firestore {
         && incoming().priceXof is number && incoming().priceXof >= 0 && incoming().priceXof <= 10000000
         && incoming().durationDays is number && incoming().durationDays >= 1 && incoming().durationDays <= 1095
         && incoming().active is bool
+        && (!('whopPlanId' in incoming()) || (incoming().whopPlanId is string && incoming().whopPlanId.size() <= 85 && incoming().whopPlanId.matches('^plan_[a-zA-Z0-9_\\-]{3,80}$')))
+        && (!('whopCheckoutUrl' in incoming()) || (incoming().whopCheckoutUrl is string && incoming().whopCheckoutUrl.size() <= 350 && incoming().whopCheckoutUrl.matches('^https://([a-zA-Z0-9\\-]+\\.)?whop\\.com/[^\\s]+$')))
         && incoming().updatedAt == request.time;
       allow delete: if isAdmin();
     }

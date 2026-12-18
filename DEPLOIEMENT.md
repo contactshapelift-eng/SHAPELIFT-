@@ -66,9 +66,34 @@ Pour l’initialiser :
 
 ---
 
-## Nom de domaine personnalisé & paiements externes
+## Nom de domaine personnalisé & paiements (Whop et autres)
 
 - **Domaine (ex. `shapelift.com`)** : dans Vercel → *Settings → Domains*, ajoute ton domaine et copie les 2 enregistrements DNS chez ton registrar (Namecheap, OVH, Cloudflare, LWS…). Le certificat HTTPS est automatique.
-- **Paiements externes (Stripe, FedaPay, CinetPay, Paystack, Maketou, Chariow, Systeme.io)** :
-  1. Dès aujourd’hui, vends sur ta plateforme externe et active les clientes depuis `/admin` (code d’accès unique ou ajout par e-mail avec choix du palier : Essentiel, Transformation, Premium, Club).
-  2. Pour automatiser via webhook (`POST /api/webhooks/payment`), passe `PAYMENT_WEBHOOK_ENABLED="true"`, définis `PAYMENT_WEBHOOK_SECRET`, et signe le corps JSON brut en HMAC-SHA256 dans l’en-tête `x-shapelift-signature` (avec `x-idempotency-key` pour éviter les doublons).
+- **Paiements via Whop (recommandé, intégré)** :
+  1. Crée tes 4 offres dans [whop.com](https://whop.com) et récupère l’identifiant de chaque plan (`plan_...`) ou son lien direct de paiement (`https://whop.com/checkout/...`).
+  2. Tu peux renseigner ces liens directement dans `/admin → Offres & Whop` (sans redéployer).
+  3. Pour activer la création de sessions de paiement et la vérification serveur, ajoute dans tes variables d’environnement Vercel/Render :
+     - `WHOP_API_KEY` (clé API serveur Whop)
+     - `WHOP_COMPANY_ID` (`biz_...`)
+     - `WHOP_WEBHOOK_SECRET` (`ws_...`, copié lors de la création du webhook)
+     - *(Optionnel)* `WHOP_SANDBOX="true"` pour tester sur `sandbox.whop.com`
+     - *(Optionnel)* `WHOP_PLAN_ESSENTIEL`, `WHOP_PLAN_TRANSFORMATION`, `WHOP_PLAN_PREMIUM`, `WHOP_PLAN_CLUB`
+  4. Dans Whop → *Webhooks*, ajoute l’URL `https://ton-domaine/api/webhooks/whop` (événements : `payment.succeeded`, `membership.activated`, `membership.went_valid`, `membership.went_invalid`). Les paiements signés apparaissent dans `/admin → Offres & Whop` avec un bouton pour accorder l’accès en un clic.
+- **Autres plateformes externes (Stripe, FedaPay, CinetPay, Paystack, Maketou, Chariow, Systeme.io)** :
+  1. Active les clientes depuis `/admin → Accès & Codes` (code d’accès unique ou ajout par e-mail avec choix du palier : Essentiel, Transformation, Premium, Club).
+  2. Pour automatiser via webhook générique (`POST /api/webhooks/payment`), passe `PAYMENT_WEBHOOK_ENABLED="true"`, définis `PAYMENT_WEBHOOK_SECRET`, et signe le corps JSON brut en HMAC-SHA256 dans l’en-tête `x-shapelift-signature` (avec `x-idempotency-key` pour éviter les doublons).
+
+---
+
+## Rappels quotidiens automatiques à heure fixe
+
+Les clientes choisissent leur heure, leur fuseau horaire et le ton du message dans **Moi → Réglages**. Le message et l’heure par défaut se gèrent dans `/admin → Rappels`.
+
+1. Ajoute ces variables d’environnement sur Vercel/Render :
+   - `RESEND_API_KEY` (clé API [resend.com](https://resend.com) pour l’envoi des e-mails)
+   - `REMINDER_FROM_EMAIL` (ex. `SHAPELIFT <bonjour@ton-domaine.com>`, domaine vérifié sur Resend)
+   - `CRON_SECRET` (chaîne secrète aléatoire qui protège la route `/api/cron/reminders`)
+2. **Planification** :
+   - Sur **Vercel (plan Hobby gratuit)**, `vercel.json` déclenche déjà automatiquement `GET /api/cron/reminders?mode=daily` chaque jour à 08h00 UTC (sans doublon le même jour).
+   - Pour respecter l’heure exacte de chaque cliente toutes les 15 minutes, crée une tâche gratuite sur [cron-job.org](https://cron-job.org) appelant `GET https://ton-domaine/api/cron/reminders` avec l’en-tête `Authorization: Bearer <CRON_SECRET>`.
+

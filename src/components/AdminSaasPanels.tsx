@@ -1,7 +1,22 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Calendar, Check, Flag, Plus, Save, Tag, Trash2, Users } from 'lucide-react';
+import { User } from 'firebase/auth';
+import {
+  Calendar,
+  Check,
+  Copy,
+  CreditCard,
+  Flag,
+  Plus,
+  RefreshCw,
+  Save,
+  Tag,
+  Trash2,
+  UserCheck,
+  Users,
+} from 'lucide-react';
 import { DEFAULT_OFFERS } from '../data/saasCatalog';
 import {
+  adminCreateEmailGrant,
   adminDeleteCoupon,
   adminListAppointments,
   adminListCoupons,
@@ -14,11 +29,21 @@ import {
   updateAppointment,
 } from '../lib/firestoreService';
 import {
+  WhopPublicConfig,
+  WhopWebhookEventRecord,
+  fetchAdminWhopEvents,
+  fetchWhopPublicConfig,
+  isSafeWhopUrl,
+  markAdminWhopEventSynced,
+} from '../lib/whop';
+import {
   AppointmentRecord,
   AppointmentStatus,
   CommunityReport,
   CouponRecord,
   OfferPlan,
+  PlanTier,
+  ProgramId,
 } from '../types/app';
 
 const ROLES_MATRIX = [
@@ -32,17 +57,42 @@ const ROLES_MATRIX = [
   { role: 'client', label: 'Cliente', scope: 'Accès privé à son jardin et aux modules inclus dans son offre active.' },
 ];
 
-export const AdminOffersTab: React.FC<{ onOffersChanged?: () => Promise<void> }> = ({
-  onOffersChanged,
-}) => {
+export const AdminOffersTab: React.FC<{
+  user?: User;
+  onOffersChanged?: () => Promise<void>;
+}> = ({ user, onOffersChanged }) => {
   const [offers, setOffers] = useState<OfferPlan[]>(DEFAULT_OFFERS);
   const [coupons, setCoupons] = useState<CouponRecord[]>([]);
+  const [whopConfig, setWhopConfig] = useState<WhopPublicConfig | null>(null);
+  const [whopEvents, setWhopEvents] = useState<WhopWebhookEventRecord[]>([]);
+  const [whopLoading, setWhopLoading] = useState(false);
+  const [eventTierOverrides, setEventTierOverrides] = useState<Record<string, PlanTier>>({});
+  const [copiedWebhook, setCopiedWebhook] = useState(false);
   const [newCode, setNewCode] = useState('');
   const [discountType, setDiscountType] = useState<'percent' | 'fixed_eur'>('percent');
   const [discountValue, setDiscountValue] = useState<number>(15);
   const [note, setNote] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const webhookUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}/api/webhooks/whop`
+      : '/api/webhooks/whop';
+
+  const loadWhop = useCallback(async () => {
+    setWhopLoading(true);
+    try {
+      const cfg = await fetchWhopPublicConfig();
+      setWhopConfig(cfg);
+      if (user) {
+        const evs = await fetchAdminWhopEvents(user);
+        setWhopEvents(evs);
+      }
+    } finally {
+      setWhopLoading(false);
+    }
+  }, [user]);
 
   const load = useCallback(async () => {
     const [oList, cList] = await Promise.all([fetchPublicOffers(), adminListCoupons()]);
@@ -52,21 +102,76 @@ export const AdminOffersTab: React.FC<{ onOffersChanged?: () => Promise<void> }>
 
   useEffect(() => {
     void load();
-  }, [load]);
+    void loadWhop();
+  }, [load, loadWhop]);
 
   const updateOfferField = <K extends keyof OfferPlan>(idx: number, key: K, val: OfferPlan[K]) => {
     setOffers((prev) => prev.map((o, i) => (i === idx ? { ...o, [key]: val } : o)));
   };
 
   const handleSaveOffer = async (offer: OfferPlan) => {
+    const cleanPlanId = (offer.whopPlanId || '').trim();
+    const cleanUrl = (offer.whopCheckoutUrl || '').trim();
+
+    if (cleanPlanId && !/^plan_[a-zA-Z0-9_-]{3,80}$/.test(cleanPlanId)) {
+      setMsg(`Identifiant de plan Whop invalide pour ${offer.name} (attendu : plan_...).`);
+      return;
+    }
+    if (cleanUrl && (!isSafeWhopUrl(cleanUrl) || cleanUrl.length > 320)) {
+      setMsg(
+        `Lien de paiement Whop invalide pour ${offer.name} (attendu : https://whop.com/...).`
+      );
+      return;
+    }
+
     setBusy(true);
     setMsg(null);
     try {
-      await adminSaveOffer(offer);
+      await adminSaveOffer({
+        ...offer,
+        whopPlanId: cleanPlanId || undefined,
+        whopCheckoutUrl: cleanUrl || undefined,
+      });
       await onOffersChanged?.();
       setMsg(`Offre ${offer.name} enregistrée.`);
     } catch {
       setMsg('Erreur lors de la sauvegarde de l’offre.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCopyWebhookUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(webhookUrl);
+      setCopiedWebhook(true);
+      window.setTimeout(() => setCopiedWebhook(false), 1800);
+    } catch {
+      setMsg('Impossible de copier automatiquement l’adresse du webhook.');
+    }
+  };
+
+  const handleGrantFromWhopEvent = async (ev: WhopWebhookEventRecord) => {
+    if (!user || !ev.customerEmail) return;
+    const chosenTier: PlanTier = eventTierOverrides[ev.id] || ev.tier || 'transformation';
+    const chosenProgram: ProgramId =
+      ev.programId || (chosenTier === 'essentiel' ? 'objectif-forme-30' : 'minceur-maison-90');
+
+    setBusy(true);
+    setMsg(null);
+    try {
+      await adminCreateEmailGrant(ev.customerEmail, chosenProgram, chosenTier);
+      await markAdminWhopEventSynced(user, ev.id);
+      setWhopEvents((prev) =>
+        prev.map((item) => (item.id === ev.id ? { ...item, synced: true } : item))
+      );
+      setMsg(
+        `Accès ${chosenTier} accordé à ${ev.customerEmail} (${
+          chosenProgram === 'objectif-forme-30' ? '30 Jours' : '3 Mois'
+        }).`
+      );
+    } catch {
+      setMsg('Erreur lors de l’attribution de l’accès depuis l’événement Whop.');
     } finally {
       setBusy(false);
     }
@@ -157,6 +262,30 @@ export const AdminOffersTab: React.FC<{ onOffersChanged?: () => Promise<void> }>
                   />
                 </label>
               </div>
+              <div className="grid grid-cols-1 gap-2 text-xs pt-1 border-t border-[#07452C]/8 dark:border-[#E4F0E4]/10">
+                <label className="space-y-1">
+                  <span className="opacity-70">ID de plan Whop (facultatif)</span>
+                  <input
+                    type="text"
+                    maxLength={85}
+                    value={offer.whopPlanId || ''}
+                    onChange={(e) => updateOfferField(idx, 'whopPlanId', e.target.value)}
+                    placeholder="plan_xxxxxxxxxxxxx"
+                    className="w-full min-h-[38px] rounded-xl bg-[#FBFCF6] dark:bg-[#061810] border border-[#07452C]/15 dark:border-[#E4F0E4]/15 px-2.5 font-mono text-[11px]"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="opacity-70">Lien de paiement direct Whop (facultatif)</span>
+                  <input
+                    type="url"
+                    maxLength={320}
+                    value={offer.whopCheckoutUrl || ''}
+                    onChange={(e) => updateOfferField(idx, 'whopCheckoutUrl', e.target.value)}
+                    placeholder="https://whop.com/checkout/plan_..."
+                    className="w-full min-h-[38px] rounded-xl bg-[#FBFCF6] dark:bg-[#061810] border border-[#07452C]/15 dark:border-[#E4F0E4]/15 px-2.5 text-[11px]"
+                  />
+                </label>
+              </div>
               <button
                 type="button"
                 disabled={busy}
@@ -168,6 +297,159 @@ export const AdminOffersTab: React.FC<{ onOffersChanged?: () => Promise<void> }>
               </button>
             </div>
           ))}
+        </div>
+      </section>
+
+      <section className="rounded-3xl bg-white/90 dark:bg-[#0C291C] border border-[#07452C]/10 dark:border-[#E4F0E4]/12 p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold inline-flex items-center gap-2">
+              <CreditCard className="w-4 h-4 text-[#E8774E]" />
+              <span>Paiements Whop</span>
+            </h2>
+            <p className="text-xs text-[#07452C]/70 dark:text-[#E4F0E4]/70 mt-0.5">
+              Connecte tes plans Whop ci-dessus ou via les variables serveur, puis enregistre l’adresse de webhook dans ton tableau de bord Whop.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={whopLoading}
+            onClick={() => void loadWhop()}
+            className="min-h-[36px] rounded-xl border border-[#07452C]/15 dark:border-[#E4F0E4]/15 px-3 text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#E4F0E4]/40 dark:hover:bg-[#061810]"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${whopLoading ? 'animate-spin' : ''}`} />
+            <span>Actualiser</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs border-y border-[#07452C]/10 dark:border-[#E4F0E4]/10 py-3">
+          <div>
+            <div className="opacity-65">API serveur Whop</div>
+            <div className="font-semibold mt-0.5">
+              {whopConfig?.configured ? 'Configurée' : 'À configurer (WHOP_API_KEY)'}
+            </div>
+          </div>
+          <div>
+            <div className="opacity-65">Signature webhook</div>
+            <div className="font-semibold mt-0.5">
+              {whopConfig?.webhookConfigured ? 'Active' : 'Inactive (WHOP_WEBHOOK_SECRET)'}
+            </div>
+          </div>
+          <div>
+            <div className="opacity-65">Environnement</div>
+            <div className="font-semibold mt-0.5">
+              {whopConfig?.sandbox ? 'Test (Sandbox)' : 'Production'}
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="text-xs font-medium">Adresse de webhook à copier dans Whop</div>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              readOnly
+              value={webhookUrl}
+              aria-label="Adresse URL du webhook Whop"
+              className="flex-1 min-h-[40px] rounded-xl bg-[#FBFCF6] dark:bg-[#061810] border border-[#07452C]/15 dark:border-[#E4F0E4]/15 px-3 text-xs font-mono"
+            />
+            <button
+              type="button"
+              onClick={() => void handleCopyWebhookUrl()}
+              className="min-h-[40px] rounded-xl bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] px-4 text-xs font-medium inline-flex items-center justify-center gap-1.5 shrink-0"
+            >
+              {copiedWebhook ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedWebhook ? 'Copiée' : 'Copier l’URL'}</span>
+            </button>
+          </div>
+          <p className="text-[11px] opacity-65">
+            Événements recommandés : payment.succeeded, membership.activated, membership.went_valid, membership.went_invalid.
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <div className="text-xs font-semibold">
+            Derniers paiements vérifiés par signature ({whopEvents.length})
+          </div>
+          <div className="divide-y divide-[#07452C]/10 dark:divide-[#E4F0E4]/10 rounded-2xl border border-[#07452C]/10 dark:border-[#E4F0E4]/10 bg-[#FBFCF6] dark:bg-[#061810]">
+            {whopEvents.length === 0 ? (
+              <p className="p-4 text-xs text-center opacity-70">
+                Aucun événement Whop vérifié reçu pour le moment.
+              </p>
+            ) : (
+              whopEvents.map((ev) => {
+                const selectedTier: PlanTier =
+                  eventTierOverrides[ev.id] || ev.tier || 'transformation';
+                const isCancellation =
+                  ev.eventType.includes('invalid') ||
+                  ev.eventType.includes('cancel') ||
+                  ev.eventType.includes('refund');
+                return (
+                  <div
+                    key={ev.id}
+                    className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="font-semibold truncate">
+                        {ev.customerEmail || 'E-mail non communiqué'}
+                      </div>
+                      <div className="opacity-75">
+                        <span className="font-mono text-[11px]">{ev.eventType}</span>
+                        {ev.amountLabel ? ` · ${ev.amountLabel}` : ''}
+                        {ev.tier ? ` · ${ev.tier}` : ''}
+                      </div>
+                      <div className="text-[11px] opacity-60 tabular-nums">
+                        Reçu le {new Date(ev.receivedAt).toLocaleString('fr-FR')}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {ev.synced ? (
+                        <span className="text-xs font-semibold text-[#1B6849] dark:text-[#E8774E] inline-flex items-center gap-1">
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Accès accordé</span>
+                        </span>
+                      ) : !isCancellation && ev.customerEmail && user ? (
+                        <>
+                          {!ev.tier && (
+                            <select
+                              aria-label="Choisir le palier d’offre"
+                              value={selectedTier}
+                              onChange={(e) =>
+                                setEventTierOverrides((prev) => ({
+                                  ...prev,
+                                  [ev.id]: e.target.value as PlanTier,
+                                }))
+                              }
+                              className="min-h-[34px] rounded-xl bg-white dark:bg-[#0C291C] border border-[#07452C]/15 dark:border-[#E4F0E4]/15 px-2 text-xs"
+                            >
+                              <option value="essentiel">Essentiel</option>
+                              <option value="transformation">Transformation</option>
+                              <option value="premium">Premium</option>
+                              <option value="club">Club</option>
+                            </select>
+                          )}
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleGrantFromWhopEvent(ev)}
+                            className="min-h-[34px] rounded-xl bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] px-3 text-xs font-medium inline-flex items-center gap-1.5"
+                          >
+                            <UserCheck className="w-3.5 h-3.5" />
+                            <span>Accorder l’accès par e-mail</span>
+                          </button>
+                        </>
+                      ) : (
+                        <span className="text-[11px] opacity-65">
+                          {isCancellation ? 'Vérifier le retrait dans Accès' : 'E-mail manquant'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
         </div>
       </section>
 

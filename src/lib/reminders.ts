@@ -1,4 +1,47 @@
 import { User } from 'firebase/auth';
+import { ReminderTone } from '../types/app';
+
+export const COMMON_TIMEZONES: { value: string; label: string }[] = [
+  { value: 'Europe/Paris', label: 'Paris / Bruxelles / Genève (CET)' },
+  { value: 'Africa/Abidjan', label: 'Abidjan / Dakar / Lomé (GMT)' },
+  { value: 'Africa/Porto-Novo', label: 'Cotonou / Douala / Kinshasa (WAT)' },
+  { value: 'Africa/Casablanca', label: 'Casablanca / Rabat (WET)' },
+  { value: 'America/Montreal', label: 'Montréal / Toronto (EST)' },
+  { value: 'Indian/Reunion', label: 'La Réunion / Maurice (GET)' },
+  { value: 'America/Martinique', label: 'Antilles / Guyane (AST)' },
+];
+
+export const REMINDER_TONE_OPTIONS: {
+  id: ReminderTone;
+  label: string;
+  sample: string;
+}[] = [
+  {
+    id: 'doux',
+    label: 'Doux & apaisant',
+    sample: 'Un petit signe calme, sans pression.',
+  },
+  {
+    id: 'equilibre',
+    label: 'Équilibré',
+    sample: 'Rappel concret de tes repas et habitudes.',
+  },
+  {
+    id: 'motivant',
+    label: 'Motivant',
+    sample: 'Un coup de pouce dynamique pour lancer la routine.',
+  },
+];
+
+export function detectUserTimezone(): string {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (tz && tz.length <= 64) return tz;
+  } catch {
+    // Fallback below
+  }
+  return 'Europe/Paris';
+}
 
 export function isDeviceNotificationSupported(): boolean {
   return typeof window !== 'undefined' && 'Notification' in window;
@@ -97,7 +140,12 @@ export async function syncEmailReminderPreference(
   user: User,
   enabled: boolean,
   reminderTime: string,
-  channel: 'device' | 'email' | 'none'
+  channel: 'device' | 'email' | 'none',
+  extra?: {
+    displayName?: string;
+    timezone?: string;
+    tone?: ReminderTone;
+  }
 ): Promise<{ ok: boolean; emailTransportConfigured: boolean; message: string }> {
   try {
     const token = await user.getIdToken();
@@ -107,7 +155,14 @@ export async function syncEmailReminderPreference(
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ enabled, reminderTime, channel }),
+      body: JSON.stringify({
+        enabled,
+        reminderTime,
+        channel,
+        displayName: extra?.displayName || user.displayName || 'amie',
+        timezone: extra?.timezone || detectUserTimezone(),
+        tone: extra?.tone || 'equilibre',
+      }),
     });
     const data = (await res.json()) as {
       ok?: boolean;
@@ -125,7 +180,135 @@ export async function syncEmailReminderPreference(
     return {
       ok: false,
       emailTransportConfigured: false,
-      message: 'Préférence enregistrée localement ; synchronisation e-mail au prochain accès réseau.',
+      message: 'Préférence enregistrée localement ; synchronisation au prochain accès réseau.',
     };
+  }
+}
+
+export async function sendTestReminderEmail(
+  user: User,
+  displayName: string,
+  tone: ReminderTone
+): Promise<{ ok: boolean; sent: boolean; message: string; preview?: string }> {
+  try {
+    const token = await user.getIdToken();
+    const res = await fetch('/api/reminders/test', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ displayName, tone }),
+    });
+    const data = (await res.json()) as {
+      ok?: boolean;
+      sent?: boolean;
+      message?: string;
+      preview?: string;
+      error?: string;
+    };
+    return {
+      ok: Boolean(res.ok && data.ok),
+      sent: Boolean(data.sent),
+      message: data.message || data.error || 'Test de rappel terminé.',
+      preview: data.preview,
+    };
+  } catch {
+    return {
+      ok: false,
+      sent: false,
+      message: 'Impossible de joindre le serveur pour envoyer le test.',
+    };
+  }
+}
+
+export interface AdminReminderCampaign {
+  enabled: boolean;
+  defaultTime: string;
+  subject: string;
+  messageBody: string;
+  updatedAt?: string;
+}
+
+export interface AdminDispatchSummary {
+  checked: number;
+  due: number;
+  sent: number;
+  skippedAlreadySent: number;
+  failed: number;
+  emailTransportConfigured: boolean;
+  dryRun: boolean;
+  executedAt: string;
+}
+
+export interface AdminSchedulerStatus {
+  activeInMemorySubscribers: number;
+  emailTransportConfigured: boolean;
+  cronSecretConfigured: boolean;
+  inProcessSchedulerRunning: boolean;
+  campaign: AdminReminderCampaign;
+  lastDispatch: AdminDispatchSummary | null;
+}
+
+export async function fetchAdminReminderStatus(user: User): Promise<AdminSchedulerStatus | null> {
+  try {
+    const token = await user.getIdToken();
+    const res = await fetch('/api/admin/reminders/status', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as AdminSchedulerStatus;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveAdminReminderCampaign(
+  user: User,
+  patch: Partial<AdminReminderCampaign>
+): Promise<{ ok: boolean; campaign?: AdminReminderCampaign; error?: string }> {
+  try {
+    const token = await user.getIdToken();
+    const res = await fetch('/api/admin/reminders/campaign', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(patch),
+    });
+    const data = (await res.json()) as {
+      ok?: boolean;
+      campaign?: AdminReminderCampaign;
+      error?: string;
+    };
+    return { ok: Boolean(res.ok && data.ok), campaign: data.campaign, error: data.error };
+  } catch {
+    return { ok: false, error: 'Erreur réseau lors de la sauvegarde.' };
+  }
+}
+
+export async function triggerAdminReminderDispatch(
+  user: User,
+  options: { dryRun: boolean; forceAll: boolean }
+): Promise<{ ok: boolean; summary?: AdminDispatchSummary; error?: string }> {
+  try {
+    const token = await user.getIdToken();
+    const res = await fetch('/api/admin/reminders/dispatch', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(options),
+    });
+    const data = (await res.json()) as {
+      ok?: boolean;
+      summary?: AdminDispatchSummary;
+      error?: string;
+    };
+    return { ok: Boolean(res.ok && data.ok), summary: data.summary, error: data.error };
+  } catch {
+    return { ok: false, error: 'Erreur réseau lors du déclenchement.' };
   }
 }

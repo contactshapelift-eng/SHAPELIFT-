@@ -41,6 +41,7 @@ import {
 } from '../types/app';
 import { PWAInstallButton } from './PWAInstallButton';
 import { useTheme } from './ThemeProvider';
+import { isSafeWhopUrl } from '../lib/whop';
 
 interface PublicSiteProps {
   activePage: PublicPageId;
@@ -340,23 +341,40 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
             </div>
 
             <div className="mt-6 space-y-2.5">
-              <button
-                type="button"
-                onClick={() => onOpenAuth('signup', offer.name)}
-                className={`w-full min-h-[46px] rounded-2xl px-4 py-2.5 text-sm font-medium transition-opacity hover:opacity-95 ${
-                  offer.highlighted
-                    ? 'bg-[#E8774E] text-[#FBFCF6]'
-                    : 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6]'
-                }`}
-              >
-                Choisir {offer.name}
-              </button>
+              {isSignedIn && isSafeWhopUrl(offer.whopCheckoutUrl) && offer.whopCheckoutUrl ? (
+                <a
+                  href={offer.whopCheckoutUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`w-full min-h-[46px] rounded-2xl px-4 py-2.5 text-sm font-medium inline-flex items-center justify-center transition-opacity hover:opacity-95 ${
+                    offer.highlighted
+                      ? 'bg-[#E8774E] text-[#FBFCF6]'
+                      : 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6]'
+                  }`}
+                >
+                  Payer {offer.name} avec Whop
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onOpenAuth('signup', offer.name)}
+                  className={`w-full min-h-[46px] rounded-2xl px-4 py-2.5 text-sm font-medium transition-opacity hover:opacity-95 ${
+                    offer.highlighted
+                      ? 'bg-[#E8774E] text-[#FBFCF6]'
+                      : 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6]'
+                  }`}
+                >
+                  Choisir {offer.name}
+                </button>
+              )}
               <p
                 className={`text-[11px] leading-snug ${
                   offer.highlighted ? 'text-[#E4F0E4]/75' : 'text-[#07452C]/60 dark:text-[#E4F0E4]/60'
                 }`}
               >
-                {offer.accessConditions}
+                {isSafeWhopUrl(offer.whopCheckoutUrl) || offer.whopPlanId
+                  ? 'Paiement sécurisé via Whop · Activation par compte ou code.'
+                  : offer.accessConditions}
               </p>
             </div>
           </article>

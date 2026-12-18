@@ -15,16 +15,28 @@ import {
   Wind,
   X,
 } from 'lucide-react';
-import { AmbientSoundType, DailyCheckin, ProgramBundle, TabId, UserProfile } from '../types/app';
+import {
+  AmbientSoundType,
+  DailyCheckin,
+  FoodLogEntry,
+  ProgramBundle,
+  TabId,
+  UserProfile,
+  WorkoutLog,
+} from '../types/app';
 import { ambientAudio } from '../lib/ambientAudio';
 import { triggerHaptic } from '../lib/haptics';
+import { ClientProgressDashboard } from './ClientProgressDashboard';
 
 interface GardenViewProps {
   profile: UserProfile;
   todayCheckin: DailyCheckin;
   recentCheckins: DailyCheckin[];
+  foodLogs?: FoodLogEntry[];
+  workoutLogs?: WorkoutLog[];
   programBundle: ProgramBundle;
   onNavigate: (tab: TabId) => void;
+  onOpenReminderSettings?: () => void;
   onToggleSound: (enabled: boolean, type: AmbientSoundType) => void;
   onUpdateCheckin: (next: DailyCheckin) => Promise<void>;
 }
@@ -114,8 +126,11 @@ export const GardenView: React.FC<GardenViewProps> = ({
   profile,
   todayCheckin,
   recentCheckins,
+  foodLogs = [],
+  workoutLogs = [],
   programBundle,
   onNavigate,
+  onOpenReminderSettings,
   onToggleSound,
   onUpdateCheckin,
 }) => {
@@ -704,6 +719,18 @@ export const GardenView: React.FC<GardenViewProps> = ({
           );
         })}
       </section>
+
+      {/* Client Progress Dashboard (Visual summary & counters for habits & meals) */}
+      <ClientProgressDashboard
+        profile={profile}
+        todayCheckin={todayCheckin}
+        recentCheckins={recentCheckins}
+        foodLogs={foodLogs}
+        workoutLogs={workoutLogs}
+        programBundle={programBundle}
+        onNavigate={onNavigate}
+        onOpenReminderSettings={onOpenReminderSettings}
+      />
 
       {/* Primary Action Card toward Aujourd'hui */}
       <section className="rounded-3xl bg-white/90 dark:bg-[#0C291C]/90 border border-[#07452C]/10 dark:border-[#E4F0E4]/12 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

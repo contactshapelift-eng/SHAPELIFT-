@@ -29,6 +29,7 @@ export type DietOption = 'tout' | 'vegetarien';
 export type GentleModeReason = 'none' | 'postpartum' | 'eating_disorder_history' | 'preference';
 export type ThemePreference = 'light' | 'dark' | 'auto';
 export type AmbientSoundType = 'rain' | 'wind' | 'birds';
+export type ReminderTone = 'doux' | 'motivant' | 'equilibre';
 export type TabId =
   | 'jardin'
   | 'aujourdhui'
@@ -64,6 +65,7 @@ export interface UserProfile {
   allergies?: string[];
   reminderTime?: string;
   reminderChannel?: 'device' | 'email' | 'none';
+  reminderTone?: ReminderTone;
   dataConsentAccepted?: boolean;
   remindersConsentAccepted?: boolean;
   gentleMode: boolean;
@@ -393,6 +395,8 @@ export interface OfferPlan {
   highlighted?: boolean;
   accessConditions: string;
   features: string[];
+  whopPlanId?: string;
+  whopCheckoutUrl?: string;
   updatedAt?: unknown;
 }
 

@@ -53,7 +53,11 @@ import {
   flushOfflineQueue,
   getOfflineQueue,
 } from './lib/offlineSync';
-import { sendDeviceReminderNotification } from './lib/reminders';
+import {
+  detectUserTimezone,
+  sendDeviceReminderNotification,
+  syncEmailReminderPreference,
+} from './lib/reminders';
 import { computeUserPermissions } from './lib/permissions';
 import { DEMO_PROGRAMS } from './data/demoPrograms';
 import { RECIPES_CATALOG } from './data/recipesData';
@@ -214,6 +218,7 @@ function MainApp() {
   const [activeWorkoutCircuit, setActiveWorkoutCircuit] = useState<WorkoutCircuit | null>(null);
 
   const [activeTab, setActiveTab] = useState<TabId>('jardin');
+  const [moiInitialSubTab, setMoiInitialSubTab] = useState<'coach' | 'settings'>('coach');
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [adminDeniedNotice, setAdminDeniedNotice] = useState(false);
@@ -431,6 +436,14 @@ function MainApp() {
 
         if (prof?.theme) {
           setPreference(prof.theme);
+        }
+
+        if (prof?.remindersConsentAccepted && prof.reminderChannel === 'email') {
+          void syncEmailReminderPreference(u, true, prof.reminderTime || '08:30', 'email', {
+            displayName: prof.displayName,
+            timezone: prof.timezone || detectUserTimezone(),
+            tone: prof.reminderTone || 'equilibre',
+          });
         }
 
         const activePrograms = ents.filter((e) => e.active).map((e) => e.program);
@@ -1156,6 +1169,9 @@ function MainApp() {
 
   const selectTab = (id: TabId) => {
     triggerHaptic('soft');
+    if (id !== 'moi') {
+      setMoiInitialSubTab('coach');
+    }
     setActiveTab(id);
     setMobileMoreOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1254,8 +1270,14 @@ function MainApp() {
               profile={profile}
               todayCheckin={todayCheckin}
               recentCheckins={recentCheckins}
+              foodLogs={foodLogs}
+              workoutLogs={workoutLogs}
               programBundle={programBundle}
               onNavigate={selectTab}
+              onOpenReminderSettings={() => {
+                setMoiInitialSubTab('settings');
+                selectTab('moi');
+              }}
               onToggleSound={handleToggleSound}
               onUpdateCheckin={handleUpdateCheckin}
             />
@@ -1356,6 +1378,7 @@ function MainApp() {
               onReplayOnboarding={() => {
                 void handleUpdateProfile({ onboardingCompleted: false });
               }}
+              initialSubTab={moiInitialSubTab}
             />
           )}
         </div>

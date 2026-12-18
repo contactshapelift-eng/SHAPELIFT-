@@ -31,6 +31,8 @@
         "allergies": { "type": "array", "description": "Up to 12 dietary exclusions" },
         "reminderTime": { "type": "string", "maxLength": 5, "pattern": "^([01]?[0-9]|2[0-3]):[0-5][0-9]$" },
         "reminderChannel": { "type": "string", "enum": ["device", "email", "none"] },
+        "reminderTone": { "type": "string", "enum": ["doux", "motivant", "equilibre"] },
+        "timezone": { "type": "string", "minLength": 1, "maxLength": 64 },
         "dataConsentAccepted": { "type": "boolean" },
         "remindersConsentAccepted": { "type": "boolean" },
         "gentleMode": { "type": "boolean" },
@@ -293,6 +295,8 @@
         "priceXof": { "type": "number" },
         "durationDays": { "type": "number" },
         "active": { "type": "boolean" },
+        "whopPlanId": { "type": "string", "maxLength": 85, "pattern": "^plan_[a-zA-Z0-9_\\-]{3,80}$" },
+        "whopCheckoutUrl": { "type": "string", "maxLength": 350, "pattern": "^https://([a-zA-Z0-9\\-]+\\.)?whop\\.com/[^\\s]+$" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "tier", "name", "priceEur", "priceXof", "durationDays", "active", "updatedAt"]

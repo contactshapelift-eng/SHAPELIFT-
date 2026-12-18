@@ -5,12 +5,57 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import {
+  buildReminderMessage,
+  dispatchDueReminders,
+  getSchedulerStatus,
+  isEmailTransportConfigured,
+  isValidTimezone,
+  sendEmailViaResend,
+  updateReminderCampaignTemplate,
+  upsertReminderSubscription,
+} from './scheduler.ts';
+import type { ReminderSubscription, ReminderTone } from './scheduler.ts';
+import {
+  buildTrustedRedirectUrl,
+  createWhopCheckoutConfiguration,
+  findActiveWhopMembershipByEmail,
+  getEnvPlanIdForTier,
+  getWhopPublicConfig,
+  isAllowedWhopEventType,
+  isSafeWhopCheckoutUrl,
+  isValidWhopPlanId,
+  isValidWhopTier,
+  listRecentWhopEvents,
+  markWhopEventSynced,
+  programForTier,
+  recordWhopEventToSupabaseIfConfigured,
+  recordWhopWebhookEvent,
+  resolveTierFromPlanId,
+  verifyWhopWebhookSignature,
+} from './whop.ts';
+import type { WhopPlanTier } from './whop.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 type RequestWithRawBody = Request & { rawBody?: Buffer };
 type AttemptBucket = { timestamps: number[] };
+
+interface VerifiedAuthUser {
+  uid: string;
+  email: string;
+  emailVerified: boolean;
+  idToken: string;
+}
+
+interface FirebasePublicConfig {
+  apiKey: string;
+  projectId: string;
+  firestoreDatabaseId: string;
+}
+
+const ADMIN_EMAIL = 'contact.shapelift@gmail.com';
 
 const ALLOWED_PAYMENT_EVENTS = new Set<string>([
   'payment.succeeded',
@@ -29,15 +74,8 @@ const ALLOWED_PLAN_TIERS = new Set<string>([
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-// Load public Firebase Web API key cleanly for server-side ID token verification
-function resolveFirebaseWebApiKey(): string {
-  const fromEnv = (
-    process.env.FIREBASE_WEB_API_KEY ||
-    process.env.VITE_FIREBASE_API_KEY ||
-    ''
-  ).trim();
-  if (fromEnv) return fromEnv;
-
+function resolveFirebasePublicConfig(): FirebasePublicConfig {
+  let fileCfg: Partial<FirebasePublicConfig> = {};
   const candidates = [
     path.resolve(process.cwd(), 'firebase-applet-config.json'),
     path.resolve(__dirname, '..', 'firebase-applet-config.json'),
@@ -45,14 +83,26 @@ function resolveFirebaseWebApiKey(): string {
   for (const filePath of candidates) {
     try {
       if (!fs.existsSync(filePath)) continue;
-      const cfgRaw = fs.readFileSync(filePath, 'utf8');
-      const cfg = JSON.parse(cfgRaw) as { apiKey?: string };
-      if (cfg.apiKey && cfg.apiKey.trim()) return cfg.apiKey.trim();
+      fileCfg = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Partial<FirebasePublicConfig>;
+      break;
     } catch {
       // Ignore unreadable candidate and try next
     }
   }
-  return '';
+  return {
+    apiKey: (
+      process.env.FIREBASE_WEB_API_KEY ||
+      process.env.VITE_FIREBASE_API_KEY ||
+      fileCfg.apiKey ||
+      ''
+    ).trim(),
+    projectId: (process.env.VITE_FIREBASE_PROJECT_ID || fileCfg.projectId || '').trim(),
+    firestoreDatabaseId: (
+      process.env.VITE_FIREBASE_DATABASE_ID ||
+      fileCfg.firestoreDatabaseId ||
+      '(default)'
+    ).trim(),
+  };
 }
 
 function getAiClient(): GoogleGenAI | null {
@@ -111,7 +161,13 @@ function addToBoundedSet(set: Set<string>, value: string, maxSize: number): bool
   return true;
 }
 
-// Strict safety guard for medical, pregnancy, medication, eating disorder, and extreme diet/weight-loss topics
+function constantTimeEquals(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 const SENSITIVE_OR_FORBIDDEN_REGEX =
   /\b(diagnostic|diagnostiquer|sympt[ôo]me|maladie|pathologie|m[ée]dicament|ordonnance|traitement|posologie|grossesse|enceinte|allaitement|trouble alimentaire|anorex|boulim|hyperphag|vomir|laxatif|purg|diab[èe]te|thyro[ïi]de|cancer|hypertension|calorie|kcal|kilocalorie|perdre\s+\d+|maigrir\s+vite|perte\s+de\s+poids\s+rapide|r[ée]gime\s+(strict|drastique|c[ée]tog[èe]ne|hypocalorique)|je[ûu]ne\s+(prolong[ée]|sec|extr[êe]me)|br[ûu]leur|pilule)\b/i;
 
@@ -130,13 +186,27 @@ function getTodayUtcDateKey(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+function readFsString(fields: Record<string, { stringValue?: string }> | undefined, key: string): string {
+  return typeof fields?.[key]?.stringValue === 'string' ? fields[key].stringValue || '' : '';
+}
+
+function readFsBool(fields: Record<string, { booleanValue?: boolean }> | undefined, key: string): boolean {
+  return fields?.[key]?.booleanValue === true;
+}
+
 export function createApiApp(): Express {
   const app = express();
-  const firebaseWebApiKey = resolveFirebaseWebApiKey();
+  const fbConfig = resolveFirebasePublicConfig();
 
-  const verifiedTokenCache = new Map<string, { uid: string; email: string; expiresAt: number }>();
+  const verifiedTokenCache = new Map<
+    string,
+    { uid: string; email: string; emailVerified: boolean; expiresAt: number }
+  >();
   const checkCodeRateLimit = createSlidingWindowLimiter(5, 15 * 60 * 1000);
   const checkNewsletterRateLimit = createSlidingWindowLimiter(10, 15 * 60 * 1000);
+  const checkReminderTestRateLimit = createSlidingWindowLimiter(5, 60 * 60 * 1000);
+  const checkWhopVerifyRateLimit = createSlidingWindowLimiter(12, 15 * 60 * 1000);
+  const checkWhopCheckoutRateLimit = createSlidingWindowLimiter(15, 15 * 60 * 1000);
 
   const newsletterHashes = new Set<string>();
   const processedWebhookKeys = new Set<string>();
@@ -168,21 +238,26 @@ export function createApiApp(): Express {
 
   async function verifyFirebaseIdToken(
     authHeader: string | undefined
-  ): Promise<{ uid: string; email: string } | null> {
+  ): Promise<VerifiedAuthUser | null> {
     if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
     const idToken = authHeader.slice(7).trim();
     if (!idToken || idToken.length < 20) return null;
 
     const cached = verifiedTokenCache.get(idToken);
     if (cached && cached.expiresAt > Date.now()) {
-      return { uid: cached.uid, email: cached.email };
+      return {
+        uid: cached.uid,
+        email: cached.email,
+        emailVerified: cached.emailVerified,
+        idToken,
+      };
     }
 
-    if (!firebaseWebApiKey) return null;
+    if (!fbConfig.apiKey) return null;
 
     try {
       const resp = await fetch(
-        `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseWebApiKey)}`,
+        `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(fbConfig.apiKey)}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -191,19 +266,99 @@ export function createApiApp(): Express {
       );
       if (!resp.ok) return null;
       const data = (await resp.json()) as {
-        users?: { localId?: string; email?: string }[];
+        users?: { localId?: string; email?: string; emailVerified?: boolean }[];
       };
       const user = data.users?.[0];
       if (!user?.localId) return null;
-      const info = { uid: user.localId, email: user.email || '' };
+      const info = {
+        uid: user.localId,
+        email: (user.email || '').trim().toLowerCase(),
+        emailVerified: user.emailVerified === true,
+      };
       if (verifiedTokenCache.size > 2000) {
         const firstKey = verifiedTokenCache.keys().next().value;
         if (firstKey !== undefined) verifiedTokenCache.delete(firstKey);
       }
       verifiedTokenCache.set(idToken, { ...info, expiresAt: Date.now() + 60_000 });
-      return info;
+      return { ...info, idToken };
     } catch {
       return null;
+    }
+  }
+
+  async function requireVerifiedAdmin(authHeader: string | undefined): Promise<VerifiedAuthUser | null> {
+    const authUser = await verifyFirebaseIdToken(authHeader);
+    if (!authUser || !authUser.emailVerified || authUser.email !== ADMIN_EMAIL) return null;
+    return authUser;
+  }
+
+  async function fetchPublicOfferWhopFields(
+    tier: WhopPlanTier
+  ): Promise<{ whopPlanId: string; whopCheckoutUrl: string }> {
+    if (!fbConfig.projectId) return { whopPlanId: '', whopCheckoutUrl: '' };
+    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      fbConfig.projectId
+    )}/databases/${encodeURIComponent(fbConfig.firestoreDatabaseId)}/documents/offers_config/${encodeURIComponent(
+      tier
+    )}`;
+    try {
+      const resp = await fetch(url);
+      if (!resp.ok) return { whopPlanId: '', whopCheckoutUrl: '' };
+      const doc = (await resp.json()) as { fields?: Record<string, { stringValue?: string }> };
+      return {
+        whopPlanId: readFsString(doc.fields, 'whopPlanId').trim(),
+        whopCheckoutUrl: readFsString(doc.fields, 'whopCheckoutUrl').trim(),
+      };
+    } catch {
+      return { whopPlanId: '', whopCheckoutUrl: '' };
+    }
+  }
+
+  async function fetchOptedInReminderUsersAsAdmin(
+    adminIdToken: string
+  ): Promise<ReminderSubscription[]> {
+    if (!fbConfig.projectId) return [];
+    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      fbConfig.projectId
+    )}/databases/${encodeURIComponent(fbConfig.firestoreDatabaseId)}/documents/users?pageSize=200`;
+    try {
+      const resp = await fetch(url, {
+        headers: { Authorization: `Bearer ${adminIdToken}` },
+      });
+      if (!resp.ok) return [];
+      const data = (await resp.json()) as {
+        documents?: Array<{
+          fields?: Record<string, { stringValue?: string; booleanValue?: boolean }>;
+        }>;
+      };
+      const results: ReminderSubscription[] = [];
+      for (const doc of data.documents || []) {
+        const f = doc.fields;
+        if (!f) continue;
+        const enabled = readFsBool(f, 'remindersConsentAccepted');
+        const channel = readFsString(f, 'reminderChannel');
+        const email = readFsString(f, 'email').trim().toLowerCase();
+        const uid = readFsString(f, 'uid').trim();
+        if (!enabled || channel !== 'email' || !uid || !EMAIL_REGEX.test(email)) continue;
+        const rawTone = readFsString(f, 'reminderTone');
+        const tone: ReminderTone =
+          rawTone === 'doux' || rawTone === 'motivant' ? rawTone : 'equilibre';
+        const rawTz = readFsString(f, 'timezone');
+        results.push({
+          uid,
+          email,
+          displayName: readFsString(f, 'displayName') || 'amie',
+          reminderTime: readFsString(f, 'reminderTime') || '08:30',
+          timezone: isValidTimezone(rawTz) ? rawTz : 'Europe/Paris',
+          channel: 'email',
+          enabled: true,
+          tone,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+      return results;
+    } catch {
+      return [];
     }
   }
 
@@ -216,7 +371,7 @@ export function createApiApp(): Express {
 
   app.use(
     express.json({
-      limit: '64kb',
+      limit: '128kb',
       verify: (req, _res, buf) => {
         (req as RequestWithRawBody).rawBody = buf;
       },
@@ -518,7 +673,11 @@ INTERDICTIONS ABSOLUES (tu dois REFUSER avec douceur et recommander un médecin,
     }
   });
 
-  // Daily Reminder Email Preference (authenticated, zero health PII logged)
+  // ============================================================================
+  // AUTOMATED DAILY REMINDERS & SCHEDULER
+  // ============================================================================
+
+  // Save/sync a client's fixed-time reminder preference with the server scheduler
   app.post('/api/reminders/email-preference', async (req, res) => {
     const authUser = await verifyFirebaseIdToken(req.headers.authorization);
     if (!authUser) {
@@ -530,6 +689,9 @@ INTERDICTIONS ABSOLUES (tu dois REFUSER avec douceur et recommander un médecin,
       enabled?: unknown;
       reminderTime?: unknown;
       channel?: unknown;
+      displayName?: unknown;
+      timezone?: unknown;
+      tone?: unknown;
     } | undefined;
 
     const enabled = body?.enabled === true;
@@ -542,27 +704,487 @@ INTERDICTIONS ABSOLUES (tu dois REFUSER avec douceur et recommander un médecin,
       body?.channel === 'device' || body?.channel === 'email' || body?.channel === 'none'
         ? body.channel
         : 'none';
+    const rawTz = typeof body?.timezone === 'string' ? body.timezone.trim().slice(0, 64) : 'Europe/Paris';
+    const timezone = isValidTimezone(rawTz) ? rawTz : 'Europe/Paris';
+    const tone: ReminderTone =
+      body?.tone === 'doux' || body?.tone === 'motivant' ? body.tone : 'equilibre';
+    const displayName =
+      typeof body?.displayName === 'string' && body.displayName.trim()
+        ? body.displayName.trim().slice(0, 60)
+        : 'amie';
 
-    const emailTransportConfigured = Boolean(
-      process.env.RESEND_API_KEY || process.env.SMTP_HOST
-    );
+    upsertReminderSubscription({
+      uid: authUser.uid,
+      email: authUser.email,
+      displayName,
+      reminderTime,
+      timezone,
+      channel,
+      enabled,
+      tone,
+    });
+
+    const emailTransportConfigured = isEmailTransportConfigured();
 
     res.json({
       ok: true,
       enabled,
       reminderTime,
+      timezone,
       channel,
+      tone,
       emailTransportConfigured,
       message:
         channel === 'email' && enabled
           ? emailTransportConfigured
-            ? `Rappel par e-mail programmé vers ${reminderTime}.`
-            : `Préférence e-mail (${reminderTime}) sauvegardée. En attendant l’activation de l’envoi e-mail automatique, tu peux aussi importer le rappel (.ics) dans ton agenda.`
-          : `Préférence de rappel (${reminderTime}) mise à jour.`,
+            ? `Rappel automatique programmé chaque jour à ${reminderTime} (${timezone}).`
+            : `Préférence enregistrée (${reminderTime}, ${timezone}). En attendant l’activation de RESEND_API_KEY, tu peux aussi importer le rappel (.ics) dans ton agenda.`
+          : enabled
+            ? `Rappel appareil programmé chaque jour à ${reminderTime}.`
+            : 'Rappels désactivés.',
     });
   });
 
-  // External Payment Platform Webhook — STRICTLY DISABLED BY DEFAULT until PAYMENT_WEBHOOK_ENABLED="true" and PAYMENT_WEBHOOK_SECRET are configured
+  // Send a single test motivational reminder to the authenticated user's own email
+  app.post('/api/reminders/test', async (req, res) => {
+    const authUser = await verifyFirebaseIdToken(req.headers.authorization);
+    if (!authUser || !authUser.email) {
+      res.status(401).json({ ok: false, error: 'Authentification requise.' });
+      return;
+    }
+
+    const limit = checkReminderTestRateLimit(authUser.uid);
+    if (!limit.allowed) {
+      res.status(429).json({
+        ok: false,
+        error: 'Limite de tests atteinte pour cette heure. Réessaie un peu plus tard.',
+      });
+      return;
+    }
+
+    const body = req.body as { displayName?: unknown; tone?: unknown } | undefined;
+    const displayName =
+      typeof body?.displayName === 'string' && body.displayName.trim()
+        ? body.displayName.trim().slice(0, 60)
+        : 'amie';
+    const tone: ReminderTone =
+      body?.tone === 'doux' || body?.tone === 'motivant' ? body.tone : 'equilibre';
+
+    const msg = buildReminderMessage(displayName, tone);
+    if (!isEmailTransportConfigured()) {
+      res.json({
+        ok: true,
+        sent: false,
+        message: 'Aperçu généré (ajoute RESEND_API_KEY côté serveur pour recevoir l’e-mail réel)',
+        preview: msg.text.split('\n')[0],
+      });
+      return;
+    }
+
+    const result = await sendEmailViaResend({
+      to: authUser.email,
+      subject: `[Test] ${msg.subject}`,
+      text: msg.text,
+      html: msg.html,
+    });
+
+    if (!result.ok) {
+      res.status(502).json({
+        ok: false,
+        sent: false,
+        error: 'Impossible d’envoyer l’e-mail test pour le moment. Vérifie la configuration Resend.',
+      });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      sent: true,
+      message: 'E-mail de test envoyé à ton adresse !',
+    });
+  });
+
+  // External Cron / Vercel Cron endpoint (protected strictly by CRON_SECRET Bearer token)
+  const handleCronReminders = async (req: Request, res: express.Response) => {
+    const cronSecret = (process.env.CRON_SECRET || '').trim();
+    if (!cronSecret) {
+      res.status(503).json({
+        ok: false,
+        error: 'CRON_SECRET non configuré côté serveur.',
+      });
+      return;
+    }
+
+    const authHeader = req.headers.authorization || '';
+    const provided = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    if (!provided || !constantTimeEquals(provided, cronSecret)) {
+      res.status(401).json({ ok: false, error: 'Autorisation cron refusée.' });
+      return;
+    }
+
+    const mode = typeof req.query.mode === 'string' ? req.query.mode : 'window';
+    const summary = await dispatchDueReminders({
+      windowMinutes: 15,
+      ignoreTimeWindow: mode === 'daily',
+      forceAll: false,
+      dryRun: false,
+    });
+    res.json({ ok: true, mode, summary });
+  };
+
+  app.get('/api/cron/reminders', (req, res) => {
+    void handleCronReminders(req, res);
+  });
+  app.post('/api/cron/reminders', (req, res) => {
+    void handleCronReminders(req, res);
+  });
+
+  // Admin reminder scheduler status
+  app.get('/api/admin/reminders/status', async (req, res) => {
+    const admin = await requireVerifiedAdmin(req.headers.authorization);
+    if (!admin) {
+      res.status(403).json({ error: 'Accès administrateur requis.' });
+      return;
+    }
+    res.json({
+      ...getSchedulerStatus(),
+      cronSecretConfigured: Boolean((process.env.CRON_SECRET || '').trim()),
+    });
+  });
+
+  // Admin update reminder campaign template & fixed default hour
+  app.post('/api/admin/reminders/campaign', async (req, res) => {
+    const admin = await requireVerifiedAdmin(req.headers.authorization);
+    if (!admin) {
+      res.status(403).json({ error: 'Accès administrateur requis.' });
+      return;
+    }
+    const body = req.body as {
+      enabled?: unknown;
+      defaultTime?: unknown;
+      subject?: unknown;
+      messageBody?: unknown;
+    } | undefined;
+    const campaign = updateReminderCampaignTemplate({
+      enabled: typeof body?.enabled === 'boolean' ? body.enabled : undefined,
+      defaultTime: typeof body?.defaultTime === 'string' ? body.defaultTime : undefined,
+      subject: typeof body?.subject === 'string' ? body.subject : undefined,
+      messageBody: typeof body?.messageBody === 'string' ? body.messageBody : undefined,
+    });
+    res.json({ ok: true, campaign });
+  });
+
+  // Admin manual / simulation dispatch (reads opted-in clients via admin's verified Firebase token)
+  app.post('/api/admin/reminders/dispatch', async (req, res) => {
+    const admin = await requireVerifiedAdmin(req.headers.authorization);
+    if (!admin) {
+      res.status(403).json({ error: 'Accès administrateur requis.' });
+      return;
+    }
+    const body = req.body as { dryRun?: unknown; forceAll?: unknown } | undefined;
+    const dryRun = body?.dryRun !== false;
+    const forceAll = body?.forceAll === true;
+
+    const firestoreRecipients = await fetchOptedInReminderUsersAsAdmin(admin.idToken);
+    for (const r of firestoreRecipients) {
+      upsertReminderSubscription({
+        uid: r.uid,
+        email: r.email,
+        displayName: r.displayName,
+        reminderTime: r.reminderTime,
+        timezone: r.timezone,
+        channel: r.channel,
+        enabled: r.enabled,
+        tone: r.tone,
+      });
+    }
+
+    const summary = await dispatchDueReminders({
+      windowMinutes: 30,
+      forceAll,
+      dryRun,
+      extraRecipients: firestoreRecipients,
+    });
+    res.json({ ok: true, summary });
+  });
+
+  // ============================================================================
+  // WHOP PAYMENTS (https://docs.whop.com/developer/payments/overview)
+  // ============================================================================
+
+  app.get('/api/payments/whop/config', (_req, res) => {
+    res.json(getWhopPublicConfig());
+  });
+
+  app.post('/api/payments/whop/checkout', async (req, res) => {
+    const authUser = await verifyFirebaseIdToken(req.headers.authorization);
+    if (!authUser) {
+      res.status(401).json({ ok: false, error: 'Connecte-toi avant de lancer le paiement Whop.' });
+      return;
+    }
+
+    const limit = checkWhopCheckoutRateLimit(authUser.uid);
+    if (!limit.allowed) {
+      res.status(429).json({ ok: false, error: 'Trop de tentatives. Réessaie dans quelques minutes.' });
+      return;
+    }
+
+    const body = req.body as { tier?: unknown } | undefined;
+    if (!isValidWhopTier(body?.tier)) {
+      res.status(400).json({ ok: false, error: 'Offre sélectionnée invalide.' });
+      return;
+    }
+    const tier = body.tier;
+    const programId = programForTier(tier);
+
+    const envPlanId = getEnvPlanIdForTier(tier);
+    const fsOffer = await fetchPublicOfferWhopFields(tier);
+    const resolvedPlanId = envPlanId || (isValidWhopPlanId(fsOffer.whopPlanId) ? fsOffer.whopPlanId : '');
+
+    if (resolvedPlanId && getWhopPublicConfig().configured) {
+      const redirectUrl = buildTrustedRedirectUrl(req.get('host'), tier);
+      const created = await createWhopCheckoutConfiguration({
+        planId: resolvedPlanId,
+        uid: authUser.uid,
+        tier,
+        programId,
+        redirectUrl,
+      });
+      if (created.ok && created.checkoutUrl) {
+        res.json({
+          ok: true,
+          mode: 'checkout_configuration',
+          checkoutUrl: created.checkoutUrl,
+          checkoutConfigurationId: created.checkoutConfigurationId,
+        });
+        return;
+      }
+      if (!isSafeWhopCheckoutUrl(fsOffer.whopCheckoutUrl)) {
+        res.status(502).json({ ok: false, error: created.error });
+        return;
+      }
+    }
+
+    if (isSafeWhopCheckoutUrl(fsOffer.whopCheckoutUrl)) {
+      res.json({
+        ok: true,
+        mode: 'direct_link',
+        checkoutUrl: fsOffer.whopCheckoutUrl,
+      });
+      return;
+    }
+
+    res.status(503).json({
+      ok: false,
+      error:
+        'Le lien ou plan Whop pour cette offre n’est pas encore configuré. Ajoute-le dans /admin → Offres & Whop ou via les variables WHOP_API_KEY / WHOP_COMPANY_ID / WHOP_PLAN_*.',
+    });
+  });
+
+  app.post('/api/payments/whop/verify', async (req, res) => {
+    const authUser = await verifyFirebaseIdToken(req.headers.authorization);
+    if (!authUser || !authUser.email) {
+      res.status(401).json({ ok: false, error: 'Authentification requise.' });
+      return;
+    }
+
+    const limit = checkWhopVerifyRateLimit(authUser.uid);
+    if (!limit.allowed) {
+      res.status(429).json({
+        ok: false,
+        error: 'Trop de vérifications récentes. Patiente quelques minutes avant de réessayer.',
+      });
+      return;
+    }
+
+    const hit = await findActiveWhopMembershipByEmail(authUser.email);
+    if (hit.found) {
+      res.json({
+        ok: true,
+        found: true,
+        tier: hit.tier,
+        source: hit.source,
+        message:
+          'Paiement Whop confirmé côté serveur pour ton adresse ! Si ton accès ne s’est pas encore ouvert automatiquement, l’administratrice peut le synchroniser en un clic depuis /admin ou via ton e-mail autorisé.',
+      });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      found: false,
+      message:
+        'Aucun paiement Whop confirmé trouvé pour cette adresse e-mail pour le moment. Vérifie que tu as utilisé le même e-mail sur Whop ou saisis ton code d’accès.',
+    });
+  });
+
+  // Whop Standard Webhooks endpoint (https://docs.whop.com/developer/payments/overview)
+  // Strictly disabled until WHOP_WEBHOOK_SECRET (ws_...) is configured.
+  app.post('/api/webhooks/whop', async (req, res) => {
+    const secret = (process.env.WHOP_WEBHOOK_SECRET || '').trim();
+    if (!secret) {
+      res.status(503).json({
+        ok: false,
+        enabled: false,
+        error:
+          'Webhook Whop désactivé : configure WHOP_WEBHOOK_SECRET (clé ws_...) dans les variables d’environnement.',
+      });
+      return;
+    }
+
+    const rawBody = (req as RequestWithRawBody).rawBody;
+    const webhookId = typeof req.headers['webhook-id'] === 'string' ? req.headers['webhook-id'] : '';
+    const webhookTimestamp =
+      typeof req.headers['webhook-timestamp'] === 'string' ? req.headers['webhook-timestamp'] : '';
+    const webhookSignature =
+      typeof req.headers['webhook-signature'] === 'string' ? req.headers['webhook-signature'] : '';
+
+    if (!rawBody) {
+      res.status(400).json({ ok: false, error: 'Corps brut manquant.' });
+      return;
+    }
+
+    const check = verifyWhopWebhookSignature({
+      rawBody,
+      webhookId,
+      webhookTimestamp,
+      webhookSignature,
+      secret,
+    });
+    if (!check.valid) {
+      res.status(401).json({ ok: false, error: check.reason || 'Signature Whop invalide.' });
+      return;
+    }
+
+    const payload = req.body as {
+      id?: unknown;
+      type?: unknown;
+      action?: unknown;
+      data?: {
+        id?: unknown;
+        variant_id?: unknown;
+        plan_id?: unknown;
+        plan?: { id?: unknown };
+        email?: unknown;
+        user?: { email?: unknown };
+        metadata?: { tier?: unknown };
+        total?: { amount?: unknown; currency?: unknown };
+        final_amount?: unknown;
+        currency?: unknown;
+      };
+    } | undefined;
+
+    const eventType =
+      typeof payload?.type === 'string'
+        ? payload.type.trim()
+        : typeof payload?.action === 'string'
+          ? payload.action.trim()
+          : '';
+
+    if (!eventType || !isAllowedWhopEventType(eventType)) {
+      res.json({ ok: true, ignored: true });
+      return;
+    }
+
+    const d = payload?.data || {};
+    const eventId =
+      typeof payload?.id === 'string' && payload.id
+        ? payload.id
+        : webhookId || (typeof d.id === 'string' ? d.id : `whop_${Date.now()}`);
+    const planId =
+      typeof d.variant_id === 'string'
+        ? d.variant_id
+        : typeof d.plan_id === 'string'
+          ? d.plan_id
+          : typeof d.plan?.id === 'string'
+            ? d.plan.id
+            : null;
+
+    const metaTier = d.metadata?.tier;
+    const tier: WhopPlanTier | null = isValidWhopTier(metaTier)
+      ? metaTier
+      : resolveTierFromPlanId(planId);
+    const programId = tier ? programForTier(tier) : null;
+
+    const rawEmail =
+      typeof d.user?.email === 'string'
+        ? d.user.email
+        : typeof d.email === 'string'
+          ? d.email
+          : '';
+    const customerEmail = rawEmail.trim().toLowerCase();
+
+    const rawAmount =
+      typeof d.total?.amount === 'string' || typeof d.total?.amount === 'number'
+        ? Number(d.total.amount)
+        : typeof d.final_amount === 'number'
+          ? d.final_amount
+          : null;
+    const rawCurr =
+      typeof d.total?.currency === 'string'
+        ? d.total.currency.toUpperCase()
+        : typeof d.currency === 'string'
+          ? d.currency.toUpperCase()
+          : '';
+    const amountLabel =
+      rawAmount !== null && Number.isFinite(rawAmount)
+        ? `${rawAmount.toFixed(rawCurr === 'XOF' ? 0 : 2)} ${rawCurr || 'EUR'}`
+        : null;
+
+    const dedupKey = webhookId || eventId;
+    const saved = recordWhopWebhookEvent(
+      {
+        id: eventId,
+        eventType,
+        tier,
+        programId,
+        planId,
+        amountLabel,
+        customerEmail: EMAIL_REGEX.test(customerEmail) ? customerEmail : '',
+      },
+      dedupKey
+    );
+
+    if (saved.duplicate) {
+      res.json({ ok: true, duplicate: true, eventType });
+      return;
+    }
+
+    await recordWhopEventToSupabaseIfConfigured({
+      idempotencyKey: dedupKey,
+      eventType,
+      programId,
+      planTier: tier,
+      customerEmail: EMAIL_REGEX.test(customerEmail) ? customerEmail : '',
+      currency: rawCurr === 'EUR' || rawCurr === 'XOF' ? rawCurr : null,
+      amountMinor:
+        rawAmount !== null && Number.isFinite(rawAmount) ? Math.round(rawAmount * 100) : null,
+    });
+
+    res.json({ ok: true, received: true, duplicate: false, eventType });
+  });
+
+  app.get('/api/admin/whop/events', async (req, res) => {
+    const admin = await requireVerifiedAdmin(req.headers.authorization);
+    if (!admin) {
+      res.status(403).json({ error: 'Accès administrateur requis.' });
+      return;
+    }
+    res.json({ events: listRecentWhopEvents() });
+  });
+
+  app.post('/api/admin/whop/events/:id/synced', async (req, res) => {
+    const admin = await requireVerifiedAdmin(req.headers.authorization);
+    if (!admin) {
+      res.status(403).json({ error: 'Accès administrateur requis.' });
+      return;
+    }
+    const id = typeof req.params.id === 'string' ? req.params.id.slice(0, 128) : '';
+    const updated = markWhopEventSynced(id);
+    res.json({ ok: updated });
+  });
+
+  // Generic External Payment Platform Webhook — STRICTLY DISABLED BY DEFAULT
   app.post('/api/webhooks/payment', (req, res) => {
     const enabled = process.env.PAYMENT_WEBHOOK_ENABLED === 'true';
     const secret = (process.env.PAYMENT_WEBHOOK_SECRET || '').trim();
@@ -657,7 +1279,6 @@ INTERDICTIONS ABSOLUES (tu dois REFUSER avec douceur et recommander un médecin,
       addToBoundedSet(processedWebhookKeys, idemKey, 2000);
     }
 
-    // Verified payment event acknowledged without logging PII
     res.json({
       ok: true,
       received: true,

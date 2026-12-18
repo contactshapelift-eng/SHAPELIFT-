@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createApiApp } from './server/app.ts';
+import { startInProcessReminderScheduler } from './server/scheduler.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -13,6 +14,7 @@ const isProd = process.env.NODE_ENV === 'production';
 
 async function startServer() {
   const app = createApiApp();
+  startInProcessReminderScheduler(60_000);
 
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { User, signOut } from 'firebase/auth';
 import {
   Bell,
@@ -13,6 +13,7 @@ import {
   LogOut,
   Mail,
   Moon,
+  Send,
   Shield,
   ShieldCheck,
   Sparkles,
@@ -32,6 +33,7 @@ import {
   ProgramBundle,
   ProgramId,
   Recipe,
+  ReminderTone,
   ThemePreference,
   UserProfile,
 } from '../types/app';
@@ -41,11 +43,15 @@ import { useTheme } from './ThemeProvider';
 import { triggerHaptic } from '../lib/haptics';
 import { CoachShapeliftPanel } from './CoachShapeliftPanel';
 import {
+  COMMON_TIMEZONES,
+  REMINDER_TONE_OPTIONS,
+  detectUserTimezone,
   downloadDailyReminderIcs,
   getDeviceNotificationPermission,
   isDeviceNotificationSupported,
   requestDeviceNotificationPermission,
   sendDeviceReminderNotification,
+  sendTestReminderEmail,
   syncEmailReminderPreference,
 } from '../lib/reminders';
 
@@ -64,6 +70,7 @@ interface ProfileAndPrivacyViewProps {
   onVisitPublicSite?: () => void;
   onOpenAdmin: () => void;
   onReplayOnboarding: () => void;
+  initialSubTab?: 'coach' | 'settings';
 }
 
 export const ProfileAndPrivacyView: React.FC<ProfileAndPrivacyViewProps> = ({
@@ -81,21 +88,29 @@ export const ProfileAndPrivacyView: React.FC<ProfileAndPrivacyViewProps> = ({
   onVisitPublicSite,
   onOpenAdmin,
   onReplayOnboarding,
+  initialSubTab,
 }) => {
   const { preference, setPreference } = useTheme();
-  const [moiTab, setMoiTab] = useState<'coach' | 'settings'>('coach');
+  const [moiTab, setMoiTab] = useState<'coach' | 'settings'>(initialSubTab || 'coach');
   const [newCode, setNewCode] = useState('');
   const [codeMsg, setCodeMsg] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteMsg, setDeleteMsg] = useState<string | null>(null);
   const [reminderFeedback, setReminderFeedback] = useState<string | null>(null);
+  const [sendingTestReminder, setSendingTestReminder] = useState(false);
   const [notifPermission, setNotifPermission] = useState(getDeviceNotificationPermission());
+
+  useEffect(() => {
+    if (initialSubTab) setMoiTab(initialSubTab);
+  }, [initialSubTab]);
 
   const activePrograms = entitlements.filter((e) => e.active).map((e) => e.program);
   const deviceSupported = isDeviceNotificationSupported();
   const remindersEnabled = Boolean(profile.remindersConsentAccepted);
   const reminderTime = profile.reminderTime || '08:30';
+  const reminderTimezone = profile.timezone || detectUserTimezone();
+  const reminderTone: ReminderTone = profile.reminderTone || 'equilibre';
   const currentChannel =
     profile.reminderChannel ||
     (remindersEnabled
@@ -134,8 +149,14 @@ export const ProfileAndPrivacyView: React.FC<ProfileAndPrivacyViewProps> = ({
     await onUpdateProfile({
       remindersConsentAccepted: nextEnabled,
       reminderChannel: nextChannel,
+      timezone: reminderTimezone,
+      reminderTone,
     });
-    const res = await syncEmailReminderPreference(user, nextEnabled, reminderTime, nextChannel);
+    const res = await syncEmailReminderPreference(user, nextEnabled, reminderTime, nextChannel, {
+      displayName: profile.displayName,
+      timezone: reminderTimezone,
+      tone: reminderTone,
+    });
     setReminderFeedback(
       nextEnabled
         ? res.message
@@ -151,6 +172,7 @@ export const ProfileAndPrivacyView: React.FC<ProfileAndPrivacyViewProps> = ({
       await onUpdateProfile({
         remindersConsentAccepted: true,
         reminderChannel: 'device',
+        timezone: reminderTimezone,
       });
       await sendDeviceReminderNotification(
         'SHAPELIFT — Rappels activés',
@@ -161,6 +183,7 @@ export const ProfileAndPrivacyView: React.FC<ProfileAndPrivacyViewProps> = ({
       await onUpdateProfile({
         remindersConsentAccepted: true,
         reminderChannel: 'email',
+        timezone: reminderTimezone,
       });
       setReminderFeedback(
         'Notifications refusées par le navigateur : le canal E-mail / Agenda (.ics) a été sélectionné à la place.'
@@ -173,15 +196,74 @@ export const ProfileAndPrivacyView: React.FC<ProfileAndPrivacyViewProps> = ({
     await onUpdateProfile({
       remindersConsentAccepted: true,
       reminderChannel: 'email',
+      timezone: reminderTimezone,
+      reminderTone,
     });
-    const res = await syncEmailReminderPreference(user, true, reminderTime, 'email');
+    const res = await syncEmailReminderPreference(user, true, reminderTime, 'email', {
+      displayName: profile.displayName,
+      timezone: reminderTimezone,
+      tone: reminderTone,
+    });
     setReminderFeedback(res.message);
   };
 
   const handleReminderTimeChange = async (nextTime: string) => {
-    await onUpdateProfile({ reminderTime: nextTime });
+    await onUpdateProfile({ reminderTime: nextTime, timezone: reminderTimezone });
     if (remindersEnabled) {
-      await syncEmailReminderPreference(user, true, nextTime, currentChannel);
+      const res = await syncEmailReminderPreference(user, true, nextTime, currentChannel, {
+        displayName: profile.displayName,
+        timezone: reminderTimezone,
+        tone: reminderTone,
+      });
+      setReminderFeedback(res.message);
+    }
+  };
+
+  const handleReminderTimezoneChange = async (nextTz: string) => {
+    await onUpdateProfile({ timezone: nextTz });
+    if (remindersEnabled) {
+      await syncEmailReminderPreference(user, true, reminderTime, currentChannel, {
+        displayName: profile.displayName,
+        timezone: nextTz,
+        tone: reminderTone,
+      });
+      setReminderFeedback(`Fuseau horaire mis à jour (${nextTz}).`);
+    }
+  };
+
+  const handleReminderToneChange = async (nextTone: ReminderTone) => {
+    triggerHaptic('soft');
+    await onUpdateProfile({ reminderTone: nextTone });
+    if (remindersEnabled) {
+      await syncEmailReminderPreference(user, true, reminderTime, currentChannel, {
+        displayName: profile.displayName,
+        timezone: reminderTimezone,
+        tone: nextTone,
+      });
+      setReminderFeedback('Ton du message de rappel mis à jour.');
+    }
+  };
+
+  const handleSendTestReminder = async () => {
+    setSendingTestReminder(true);
+    setReminderFeedback(null);
+    try {
+      if (currentChannel === 'device' && notifPermission === 'granted') {
+        const ok = await sendDeviceReminderNotification(
+          'SHAPELIFT — Aperçu de ton rappel',
+          `Bonjour ${profile.displayName}, voici un exemple du rappel prévu chaque jour à ${reminderTime}.`
+        );
+        setReminderFeedback(
+          ok
+            ? 'Notification de test envoyée sur cet appareil.'
+            : 'Impossible d’afficher la notification sur cet appareil.'
+        );
+      } else {
+        const res = await sendTestReminderEmail(user, profile.displayName, reminderTone);
+        setReminderFeedback(res.preview ? `${res.message} — « ${res.preview} »` : res.message);
+      }
+    } finally {
+      setSendingTestReminder(false);
     }
   };
 
@@ -460,7 +542,7 @@ export const ProfileAndPrivacyView: React.FC<ProfileAndPrivacyViewProps> = ({
                 <div className="space-y-3 pt-1">
                   <div className="flex items-center justify-between gap-3">
                     <label htmlFor="settings-reminder-time" className="text-xs font-medium">
-                      Heure souhaitée
+                      Heure fixe quotidienne
                     </label>
                     <input
                       id="settings-reminder-time"
@@ -469,6 +551,55 @@ export const ProfileAndPrivacyView: React.FC<ProfileAndPrivacyViewProps> = ({
                       onChange={(e) => void handleReminderTimeChange(e.target.value)}
                       className="min-h-[40px] rounded-xl bg-[#FBFCF6] dark:bg-[#061810] border border-[#07452C]/15 dark:border-[#E4F0E4]/15 px-3 text-xs tabular-nums"
                     />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3">
+                    <label htmlFor="settings-reminder-tz" className="text-xs font-medium">
+                      Fuseau horaire
+                    </label>
+                    <select
+                      id="settings-reminder-tz"
+                      value={
+                        COMMON_TIMEZONES.some((t) => t.value === reminderTimezone)
+                          ? reminderTimezone
+                          : 'custom'
+                      }
+                      onChange={(e) => {
+                        if (e.target.value !== 'custom') {
+                          void handleReminderTimezoneChange(e.target.value);
+                        }
+                      }}
+                      className="max-w-[230px] min-h-[40px] rounded-xl bg-[#FBFCF6] dark:bg-[#061810] border border-[#07452C]/15 dark:border-[#E4F0E4]/15 px-2.5 text-xs"
+                    >
+                      {!COMMON_TIMEZONES.some((t) => t.value === reminderTimezone) && (
+                        <option value="custom">{reminderTimezone}</option>
+                      )}
+                      {COMMON_TIMEZONES.map((tz) => (
+                        <option key={tz.value} value={tz.value}>
+                          {tz.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-medium">Ton du message</div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {REMINDER_TONE_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => void handleReminderToneChange(opt.id)}
+                          className={`min-h-[40px] rounded-xl px-2.5 py-2 text-xs font-medium border transition-colors ${
+                            reminderTone === opt.id
+                              ? 'bg-[#E4F0E4] dark:bg-[#1B6849] border-[#07452C] dark:border-[#E8774E]'
+                              : 'border-[#07452C]/15 dark:border-[#E4F0E4]/15 hover:bg-[#E4F0E4]/40'
+                          }`}
+                        >
+                          {opt.label.split(' ')[0]}
+                        </button>
+                      ))}
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -504,14 +635,26 @@ export const ProfileAndPrivacyView: React.FC<ProfileAndPrivacyViewProps> = ({
                     </button>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => downloadDailyReminderIcs(reminderTime, profile.displayName)}
-                    className="w-full min-h-[42px] rounded-2xl bg-[#FBFCF6] dark:bg-[#061810] border border-[#07452C]/15 dark:border-[#E4F0E4]/15 px-3.5 text-xs font-medium inline-flex items-center justify-center gap-2 hover:bg-[#E4F0E4]/45"
-                  >
-                    <CalendarPlus className="w-4 h-4 text-[#1B6849] dark:text-[#E8774E]" />
-                    <span>Ajouter le rappel quotidien à mon agenda (.ics)</span>
-                  </button>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={sendingTestReminder}
+                      onClick={() => void handleSendTestReminder()}
+                      className="min-h-[42px] rounded-2xl bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] px-3.5 text-xs font-medium inline-flex items-center justify-center gap-2 hover:opacity-95 disabled:opacity-60"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>{sendingTestReminder ? 'Envoi…' : 'Tester mon rappel'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => downloadDailyReminderIcs(reminderTime, profile.displayName)}
+                      className="min-h-[42px] rounded-2xl bg-[#FBFCF6] dark:bg-[#061810] border border-[#07452C]/15 dark:border-[#E4F0E4]/15 px-3.5 text-xs font-medium inline-flex items-center justify-center gap-2 hover:bg-[#E4F0E4]/45"
+                    >
+                      <CalendarPlus className="w-4 h-4 text-[#1B6849] dark:text-[#E8774E]" />
+                      <span>Agenda (.ics)</span>
+                    </button>
+                  </div>
                 </div>
               )}
 

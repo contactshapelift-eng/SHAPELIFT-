@@ -162,6 +162,8 @@ export async function createOrUpdateUserProfile(
   if (cleanAllergies.length > 0 || !isNew) safeData.allergies = cleanAllergies;
   if (payload.reminderTime) safeData.reminderTime = payload.reminderTime;
   if (payload.reminderChannel) safeData.reminderChannel = payload.reminderChannel;
+  if (payload.reminderTone) safeData.reminderTone = payload.reminderTone;
+  if (payload.timezone) safeData.timezone = payload.timezone.trim().slice(0, 64);
   if (typeof payload.dataConsentAccepted === 'boolean') safeData.dataConsentAccepted = payload.dataConsentAccepted;
   if (typeof payload.remindersConsentAccepted === 'boolean') safeData.remindersConsentAccepted = payload.remindersConsentAccepted;
   if (payload.gentleModeReason) safeData.gentleModeReason = payload.gentleModeReason;
@@ -1292,6 +1294,11 @@ export async function fetchPublicOffers(): Promise<OfferPlan[]> {
         priceXof: typeof ov.priceXof === 'number' ? ov.priceXof : base.priceXof,
         durationDays: typeof ov.durationDays === 'number' ? ov.durationDays : base.durationDays,
         active: typeof ov.active === 'boolean' ? ov.active : base.active,
+        whopPlanId: typeof ov.whopPlanId === 'string' && ov.whopPlanId ? ov.whopPlanId : base.whopPlanId,
+        whopCheckoutUrl:
+          typeof ov.whopCheckoutUrl === 'string' && ov.whopCheckoutUrl
+            ? ov.whopCheckoutUrl
+            : base.whopCheckoutUrl,
       };
     });
   } catch {
@@ -1300,7 +1307,7 @@ export async function fetchPublicOffers(): Promise<OfferPlan[]> {
 }
 
 export async function adminSaveOffer(offer: OfferPlan): Promise<void> {
-  await setDoc(doc(db, 'offers_config', offer.id), {
+  const payload: Record<string, unknown> = {
     id: offer.id,
     tier: offer.tier,
     name: offer.name.slice(0, 60),
@@ -1309,7 +1316,16 @@ export async function adminSaveOffer(offer: OfferPlan): Promise<void> {
     durationDays: Math.max(1, Math.min(1095, Math.round(Number(offer.durationDays) || 30))),
     active: Boolean(offer.active),
     updatedAt: serverTimestamp(),
-  });
+  };
+  const cleanPlanId = (offer.whopPlanId || '').trim();
+  if (cleanPlanId && /^plan_[a-zA-Z0-9_-]{3,80}$/.test(cleanPlanId)) {
+    payload.whopPlanId = cleanPlanId;
+  }
+  const cleanUrl = (offer.whopCheckoutUrl || '').trim();
+  if (cleanUrl && /^https:\/\/([a-zA-Z0-9-]+\.)?whop\.com\/[^\s]{1,300}$/.test(cleanUrl)) {
+    payload.whopCheckoutUrl = cleanUrl;
+  }
+  await setDoc(doc(db, 'offers_config', offer.id), payload);
 }
 
 export async function adminListCoupons(): Promise<CouponRecord[]> {
