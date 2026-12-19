@@ -307,6 +307,7 @@
         "active": { "type": "boolean" },
         "whopPlanId": { "type": "string", "maxLength": 85, "pattern": "^plan_[a-zA-Z0-9_\\-]{3,80}$" },
         "whopCheckoutUrl": { "type": "string", "maxLength": 350, "pattern": "^https://([a-zA-Z0-9\\-]+\\.)?whop\\.com/[^\\s]+$" },
+        "saspayPaymentUrl": { "type": "string", "maxLength": 350, "pattern": "^https://([a-zA-Z0-9\\-]+\\.)?saspay\\.me/[^\\s]+$" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "tier", "name", "priceEur", "priceXof", "durationDays", "active", "updatedAt"]

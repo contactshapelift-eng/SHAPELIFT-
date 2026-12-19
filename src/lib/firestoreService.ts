@@ -1321,6 +1321,10 @@ export async function fetchPublicOffers(): Promise<OfferPlan[]> {
           typeof ov.whopCheckoutUrl === 'string' && ov.whopCheckoutUrl
             ? ov.whopCheckoutUrl
             : base.whopCheckoutUrl,
+        saspayPaymentUrl:
+          typeof ov.saspayPaymentUrl === 'string' && ov.saspayPaymentUrl
+            ? ov.saspayPaymentUrl
+            : base.saspayPaymentUrl,
       };
     });
   } catch {
@@ -1346,6 +1350,10 @@ export async function adminSaveOffer(offer: OfferPlan): Promise<void> {
   const cleanUrl = (offer.whopCheckoutUrl || '').trim();
   if (cleanUrl && /^https:\/\/([a-zA-Z0-9-]+\.)?whop\.com\/[^\s]{1,300}$/.test(cleanUrl)) {
     payload.whopCheckoutUrl = cleanUrl;
+  }
+  const cleanSaspayUrl = (offer.saspayPaymentUrl || '').trim();
+  if (cleanSaspayUrl && /^https:\/\/([a-zA-Z0-9-]+\.)?saspay\.me\/[^\s]{1,300}$/.test(cleanSaspayUrl)) {
+    payload.saspayPaymentUrl = cleanSaspayUrl;
   }
   await setDoc(doc(db, 'offers_config', offer.id), payload);
 }

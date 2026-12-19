@@ -427,6 +427,7 @@ export interface OfferPlan {
   features: string[];
   whopPlanId?: string;
   whopCheckoutUrl?: string;
+  saspayPaymentUrl?: string;
   updatedAt?: unknown;
 }
 

@@ -689,7 +689,7 @@ service cloud.firestore {
       allow create, update: if isAdmin()
         && isValidPlanTier(offerId)
         && incoming().keys().hasAll(['id', 'tier', 'name', 'priceEur', 'priceXof', 'durationDays', 'active', 'updatedAt'])
-        && incoming().keys().hasOnly(['id', 'tier', 'name', 'priceEur', 'priceXof', 'durationDays', 'active', 'whopPlanId', 'whopCheckoutUrl', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'tier', 'name', 'priceEur', 'priceXof', 'durationDays', 'active', 'whopPlanId', 'whopCheckoutUrl', 'saspayPaymentUrl', 'updatedAt'])
         && incoming().id == offerId
         && isValidPlanTier(incoming().tier)
         && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 60
@@ -699,6 +699,7 @@ service cloud.firestore {
         && incoming().active is bool
         && (!('whopPlanId' in incoming()) || (incoming().whopPlanId is string && incoming().whopPlanId.size() <= 85 && incoming().whopPlanId.matches('^plan_[a-zA-Z0-9_\\-]{3,80}$')))
         && (!('whopCheckoutUrl' in incoming()) || (incoming().whopCheckoutUrl is string && incoming().whopCheckoutUrl.size() <= 350 && incoming().whopCheckoutUrl.matches('^https://([a-zA-Z0-9\\-]+\\.)?whop\\.com/[^\\s]+$')))
+        && (!('saspayPaymentUrl' in incoming()) || (incoming().saspayPaymentUrl is string && incoming().saspayPaymentUrl.size() <= 350 && incoming().saspayPaymentUrl.matches('^https://([a-zA-Z0-9\\-]+\\.)?saspay\\.me/[^\\s]+$')))
         && incoming().updatedAt == request.time;
       allow delete: if isAdmin();
     }

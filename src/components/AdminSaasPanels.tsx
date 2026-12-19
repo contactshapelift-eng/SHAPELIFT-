@@ -10,6 +10,7 @@ import {
   Plus,
   RefreshCw,
   Save,
+  Smartphone,
   Tag,
   Trash2,
   UserCheck,
@@ -38,6 +39,15 @@ import {
   markAdminWhopEventSynced,
   testAdminWhopConnection,
 } from '../lib/whop';
+import {
+  SaspayPublicConfig,
+  SaspayWebhookEventRecord,
+  fetchAdminSaspayEvents,
+  fetchSaspayPublicConfig,
+  isSafeSaspayUrl,
+  markAdminSaspayEventSynced,
+  testAdminSaspayConnection,
+} from '../lib/saspay';
 import {
   AppointmentRecord,
   AppointmentStatus,
@@ -73,6 +83,13 @@ export const AdminOffersTab: React.FC<{
   const [copiedEnvTemplate, setCopiedEnvTemplate] = useState(false);
   const [eventTierOverrides, setEventTierOverrides] = useState<Record<string, PlanTier>>({});
   const [copiedWebhook, setCopiedWebhook] = useState(false);
+  const [saspayConfig, setSaspayConfig] = useState<SaspayPublicConfig | null>(null);
+  const [saspayEvents, setSaspayEvents] = useState<SaspayWebhookEventRecord[]>([]);
+  const [saspayLoading, setSaspayLoading] = useState(false);
+  const [testingSaspay, setTestingSaspay] = useState(false);
+  const [saspayTestResult, setSaspayTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [copiedSaspayEnvTemplate, setCopiedSaspayEnvTemplate] = useState(false);
+  const [copiedSaspayWebhook, setCopiedSaspayWebhook] = useState(false);
   const [newCode, setNewCode] = useState('');
   const [discountType, setDiscountType] = useState<'percent' | 'fixed_eur'>('percent');
   const [discountValue, setDiscountValue] = useState<number>(15);
@@ -97,6 +114,18 @@ export const AdminOffersTab: React.FC<{
       ? `${window.location.origin}/api/webhooks/whop`
       : '/api/webhooks/whop';
 
+  const saspayEnvTemplate = [
+    'SASPAY_API_KEY=',
+    'SASPAY_WEBHOOK_SECRET=',
+    'SASPAY_SANDBOX=false',
+    'SASPAY_CURRENCY=XOF',
+  ].join('\n');
+
+  const saspayWebhookUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}/api/webhooks/saspay`
+      : '/api/webhooks/saspay';
+
   const loadWhop = useCallback(async () => {
     setWhopLoading(true);
     try {
@@ -111,6 +140,20 @@ export const AdminOffersTab: React.FC<{
     }
   }, [user]);
 
+  const loadSaspay = useCallback(async () => {
+    setSaspayLoading(true);
+    try {
+      const cfg = await fetchSaspayPublicConfig();
+      setSaspayConfig(cfg);
+      if (user) {
+        const evs = await fetchAdminSaspayEvents(user);
+        setSaspayEvents(evs);
+      }
+    } finally {
+      setSaspayLoading(false);
+    }
+  }, [user]);
+
   const load = useCallback(async () => {
     const [oList, cList] = await Promise.all([fetchPublicOffers(), adminListCoupons()]);
     setOffers(oList.length > 0 ? oList : DEFAULT_OFFERS);
@@ -120,7 +163,8 @@ export const AdminOffersTab: React.FC<{
   useEffect(() => {
     void load();
     void loadWhop();
-  }, [load, loadWhop]);
+    void loadSaspay();
+  }, [load, loadWhop, loadSaspay]);
 
   const updateOfferField = <K extends keyof OfferPlan>(idx: number, key: K, val: OfferPlan[K]) => {
     setOffers((prev) => prev.map((o, i) => (i === idx ? { ...o, [key]: val } : o)));
@@ -129,6 +173,7 @@ export const AdminOffersTab: React.FC<{
   const handleSaveOffer = async (offer: OfferPlan) => {
     const cleanPlanId = (offer.whopPlanId || '').trim();
     const cleanUrl = (offer.whopCheckoutUrl || '').trim();
+    const cleanSaspayUrl = (offer.saspayPaymentUrl || '').trim();
 
     if (cleanPlanId && !/^plan_[a-zA-Z0-9_-]{3,80}$/.test(cleanPlanId)) {
       setMsg(`Identifiant de plan Whop invalide pour ${offer.name} (attendu : plan_...).`);
@@ -140,6 +185,12 @@ export const AdminOffersTab: React.FC<{
       );
       return;
     }
+    if (cleanSaspayUrl && (!isSafeSaspayUrl(cleanSaspayUrl) || cleanSaspayUrl.length > 320)) {
+      setMsg(
+        `Lien de paiement SasPay invalide pour ${offer.name} (attendu : https://...saspay.me/...).`
+      );
+      return;
+    }
 
     setBusy(true);
     setMsg(null);
@@ -148,6 +199,7 @@ export const AdminOffersTab: React.FC<{
         ...offer,
         whopPlanId: cleanPlanId || undefined,
         whopCheckoutUrl: cleanUrl || undefined,
+        saspayPaymentUrl: cleanSaspayUrl || undefined,
       });
       await onOffersChanged?.();
       setMsg(`Offre ${offer.name} enregistrée.`);
@@ -217,6 +269,65 @@ export const AdminOffersTab: React.FC<{
     }
   };
 
+  const handleCopySaspayWebhookUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(saspayWebhookUrl);
+      setCopiedSaspayWebhook(true);
+      window.setTimeout(() => setCopiedSaspayWebhook(false), 1800);
+    } catch {
+      setMsg('Impossible de copier automatiquement l’adresse du webhook SasPay.');
+    }
+  };
+
+  const handleCopySaspayEnvTemplate = async () => {
+    try {
+      await navigator.clipboard.writeText(saspayEnvTemplate);
+      setCopiedSaspayEnvTemplate(true);
+      window.setTimeout(() => setCopiedSaspayEnvTemplate(false), 1800);
+    } catch {
+      setMsg('Impossible de copier automatiquement la liste des variables SasPay.');
+    }
+  };
+
+  const handleTestSaspayConnection = async () => {
+    if (!user || testingSaspay) return;
+    setTestingSaspay(true);
+    setSaspayTestResult(null);
+    try {
+      const result = await testAdminSaspayConnection(user);
+      setSaspayTestResult({ ok: result.ok, message: result.message });
+      await loadSaspay();
+    } finally {
+      setTestingSaspay(false);
+    }
+  };
+
+  const handleGrantFromSaspayEvent = async (ev: SaspayWebhookEventRecord) => {
+    if (!user || !ev.customerEmail) return;
+    const chosenTier: PlanTier = eventTierOverrides[`saspay_${ev.id}`] || ev.tier || 'transformation';
+    const chosenProgram: ProgramId =
+      ev.programId || (chosenTier === 'essentiel' ? 'objectif-forme-30' : 'minceur-maison-90');
+
+    setBusy(true);
+    setMsg(null);
+    try {
+      await adminCreateEmailGrant(ev.customerEmail, chosenProgram, chosenTier);
+      await markAdminSaspayEventSynced(user, ev.id);
+      setSaspayEvents((prev) =>
+        prev.map((item) => (item.id === ev.id ? { ...item, synced: true } : item))
+      );
+      setMsg(
+        `Accès ${chosenTier} accordé à ${ev.customerEmail} (${
+          chosenProgram === 'objectif-forme-30' ? '30 Jours' : '3 Mois'
+        }).`
+      );
+    } catch {
+      setMsg('Erreur lors de l’attribution de l’accès depuis l’événement SasPay.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleCreateCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = newCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
@@ -268,7 +379,13 @@ export const AdminOffersTab: React.FC<{
                         ? `Whop prêt (${offer.whopPlanId})`
                         : isSafeWhopUrl(offer.whopCheckoutUrl)
                           ? 'Whop prêt (lien direct)'
-                          : 'Plan ou lien Whop à renseigner'}
+                          : 'Whop à renseigner'}
+                    {' · '}
+                    {saspayConfig?.configured && offer.priceXof > 0
+                      ? `SasPay prêt (${offer.priceXof.toLocaleString('fr-FR')} ${saspayConfig.defaultCurrency})`
+                      : isSafeSaspayUrl(offer.saspayPaymentUrl)
+                        ? 'SasPay prêt (lien direct)'
+                        : 'SasPay à configurer'}
                   </p>
                 </div>
                 <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer shrink-0">
@@ -335,6 +452,20 @@ export const AdminOffersTab: React.FC<{
                     placeholder="https://whop.com/checkout/plan_..."
                     className="w-full min-h-[38px] rounded-xl bg-[#FBFCF6] dark:bg-[#061810] border border-[#07452C]/15 dark:border-[#E4F0E4]/15 px-2.5 text-[11px]"
                   />
+                </label>
+                <label className="space-y-1">
+                  <span className="opacity-70">Lien de paiement direct SasPay (FCFA, facultatif)</span>
+                  <input
+                    type="url"
+                    maxLength={320}
+                    value={offer.saspayPaymentUrl || ''}
+                    onChange={(e) => updateOfferField(idx, 'saspayPaymentUrl', e.target.value)}
+                    placeholder="https://pay.saspay.me/..."
+                    className="w-full min-h-[38px] rounded-xl bg-[#FBFCF6] dark:bg-[#061810] border border-[#07452C]/15 dark:border-[#E4F0E4]/15 px-2.5 text-[11px]"
+                  />
+                  <span className="block text-[10px] opacity-60">
+                    Si SASPAY_API_KEY est configurée côté serveur, le montant « Prix FCFA » ci-dessus crée automatiquement la page SasPay.
+                  </span>
                 </label>
               </div>
               <button
@@ -579,6 +710,256 @@ export const AdminOffersTab: React.FC<{
                       ) : (
                         <span className="text-[11px] opacity-65">
                           {isCancellation ? 'Vérifier le retrait dans Accès' : 'E-mail manquant'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section className="rounded-3xl bg-white/90 dark:bg-[#0C291C] border border-[#07452C]/10 dark:border-[#E4F0E4]/12 p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold inline-flex items-center gap-2">
+              <Smartphone className="w-4 h-4 text-[#E8774E]" />
+              <span>Paiements SasPay (FCFA & Afrique)</span>
+            </h2>
+            <p className="text-xs text-[#07452C]/70 dark:text-[#E4F0E4]/70 mt-0.5">
+              Encaisse en FCFA (XOF / XAF) par Mobile Money et carte bancaire via SasPay. Les sessions hébergées utilisent automatiquement le « Prix FCFA » de chaque offre ci-dessus.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {user && (
+              <button
+                type="button"
+                disabled={testingSaspay}
+                onClick={() => void handleTestSaspayConnection()}
+                className="min-h-[36px] rounded-xl bg-[#07452C] dark:bg-[#5ECE98] text-[#FBFCF6] dark:text-[#071A12] px-3.5 text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-95 disabled:opacity-60"
+              >
+                <Activity className={`w-3.5 h-3.5 ${testingSaspay ? 'animate-pulse' : ''}`} />
+                <span>{testingSaspay ? 'Test…' : 'Tester la connexion'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={saspayLoading}
+              onClick={() => void loadSaspay()}
+              className="min-h-[36px] rounded-xl border border-[#07452C]/15 dark:border-[#E4F0E4]/15 px-3 text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#E4F0E4]/40 dark:hover:bg-[#061810]"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${saspayLoading ? 'animate-spin' : ''}`} />
+              <span>Actualiser</span>
+            </button>
+          </div>
+        </div>
+
+        {saspayTestResult && (
+          <div
+            role={saspayTestResult.ok ? 'status' : 'alert'}
+            className={`rounded-2xl px-4 py-2.5 text-xs font-medium border ${
+              saspayTestResult.ok
+                ? 'bg-[#E4F0E4] dark:bg-[#1B6849]/35 border-[#1B6849]/25 text-[#07452C] dark:text-[#D6F5E3]'
+                : 'bg-[#E8774E]/15 border-[#E8774E]/35 text-[#8C3618] dark:text-[#FFC5B0]'
+            }`}
+          >
+            {saspayTestResult.message}
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs border-y border-[#07452C]/10 dark:border-[#E4F0E4]/10 py-3">
+          <div>
+            <div className="opacity-65">API serveur SasPay</div>
+            <div className="font-semibold mt-0.5">
+              {saspayConfig?.configured ? 'Configurée' : 'À configurer (SASPAY_API_KEY)'}
+            </div>
+          </div>
+          <div>
+            <div className="opacity-65">Signature webhook</div>
+            <div className="font-semibold mt-0.5">
+              {saspayConfig?.webhookConfigured ? 'Active' : 'Inactive (SASPAY_WEBHOOK_SECRET)'}
+            </div>
+          </div>
+          <div>
+            <div className="opacity-65">Environnement</div>
+            <div className="font-semibold mt-0.5">
+              {saspayConfig?.sandbox ? 'Test (Sandbox)' : 'Production'}
+            </div>
+          </div>
+          <div>
+            <div className="opacity-65">Devise par défaut</div>
+            <div className="font-semibold mt-0.5">
+              {saspayConfig?.defaultCurrency === 'XAF'
+                ? 'XAF (Afrique centrale)'
+                : 'XOF (Afrique de l’Ouest)'}
+            </div>
+          </div>
+        </div>
+
+        {/* Guided 3-step SasPay checklist (no secret input fields in UI) */}
+        <div className="rounded-2xl bg-[#FBFCF6] dark:bg-[#061810] border border-[#07452C]/10 dark:border-[#E4F0E4]/10 p-4 space-y-4 text-xs">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-semibold">
+                1. Clés privées côté serveur (Settings → Secrets, Vercel ou Render)
+              </p>
+              <button
+                type="button"
+                onClick={() => void handleCopySaspayEnvTemplate()}
+                className="min-h-[32px] rounded-lg border border-[#07452C]/15 dark:border-[#E4F0E4]/15 px-2.5 text-[11px] font-medium inline-flex items-center gap-1 hover:bg-[#E4F0E4]/50 dark:hover:bg-[#0C291C]"
+              >
+                {copiedSaspayEnvTemplate ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                <span>{copiedSaspayEnvTemplate ? 'Copié' : 'Copier les noms'}</span>
+              </button>
+            </div>
+            <p className="text-[11px] text-[#07452C]/70 dark:text-[#E4F0E4]/70 leading-relaxed">
+              Récupère ta clé API dans ton tableau de bord <strong>app.saspay.me</strong> (<code>sk_test_...</code> pour les tests ou <code>sk_live_...</code> en production) et ton secret webhook. Par sécurité, ces clés ne sont jamais saisies dans l’interface : colle-les dans les variables d’environnement de ton hébergeur (puis redéploie). Une clé <code>sk_test_...</code> active automatiquement le mode Sandbox.
+            </p>
+            <pre className="rounded-xl bg-white dark:bg-[#0C291C] border border-[#07452C]/10 dark:border-[#E4F0E4]/10 p-3 text-[11px] font-mono overflow-x-auto leading-relaxed">
+              {saspayEnvTemplate}
+            </pre>
+          </div>
+
+          <div className="space-y-2 pt-3 border-t border-[#07452C]/10 dark:border-[#E4F0E4]/10">
+            <p className="font-semibold">
+              2. État des 4 offres en FCFA (vérifie « Prix FCFA » ou ajoute un lien saspay.me ci-dessus)
+            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {offers.map((o) => {
+                const viaApi = Boolean(saspayConfig?.configured && o.priceXof > 0);
+                const viaUrl = isSafeSaspayUrl(o.saspayPaymentUrl);
+                const ready = viaApi || viaUrl;
+                return (
+                  <div
+                    key={`saspay-${o.id}`}
+                    className="rounded-xl bg-white dark:bg-[#0C291C] border border-[#07452C]/10 dark:border-[#E4F0E4]/10 px-3 py-2"
+                  >
+                    <div className="font-semibold truncate">{o.name}</div>
+                    <div className="text-[11px] opacity-75 tabular-nums">
+                      {o.priceXof.toLocaleString('fr-FR')} {saspayConfig?.defaultCurrency || 'XOF'}
+                    </div>
+                    <div
+                      className={`text-[11px] mt-0.5 ${
+                        ready
+                          ? 'text-[#1B6849] dark:text-[#5ECE98]'
+                          : 'text-[#07452C]/60 dark:text-[#E4F0E4]/60'
+                      }`}
+                    >
+                      {viaApi ? 'Checkout API prêt' : viaUrl ? 'Lien direct ok' : 'En attente'}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-1.5 pt-3 border-t border-[#07452C]/10 dark:border-[#E4F0E4]/10">
+            <div className="font-semibold">3. Adresse de webhook à enregistrer dans SasPay</div>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                readOnly
+                value={saspayWebhookUrl}
+                aria-label="Adresse URL du webhook SasPay"
+                className="flex-1 min-h-[40px] rounded-xl bg-white dark:bg-[#0C291C] border border-[#07452C]/15 dark:border-[#E4F0E4]/15 px-3 text-xs font-mono"
+              />
+              <button
+                type="button"
+                onClick={() => void handleCopySaspayWebhookUrl()}
+                className="min-h-[40px] rounded-xl bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] dark:text-[#071A12] px-4 text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0"
+              >
+                {copiedSaspayWebhook ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedSaspayWebhook ? 'Copiée' : 'Copier l’URL'}</span>
+              </button>
+            </div>
+            <p className="text-[11px] opacity-70">
+              Événements recommandés dans app.saspay.me : transaction.created, transaction.success, transaction.failed, transaction.cancelled.
+            </p>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <div className="text-xs font-semibold">
+            Derniers paiements SasPay vérifiés par signature ({saspayEvents.length})
+          </div>
+          <div className="divide-y divide-[#07452C]/10 dark:divide-[#E4F0E4]/10 rounded-2xl border border-[#07452C]/10 dark:border-[#E4F0E4]/10 bg-[#FBFCF6] dark:bg-[#061810]">
+            {saspayEvents.length === 0 ? (
+              <p className="p-4 text-xs text-center opacity-70">
+                Aucun événement SasPay vérifié reçu pour le moment.
+              </p>
+            ) : (
+              saspayEvents.map((ev) => {
+                const overrideKey = `saspay_${ev.id}`;
+                const selectedTier: PlanTier =
+                  eventTierOverrides[overrideKey] || ev.tier || 'transformation';
+                const isSuccess = ev.eventType === 'transaction.success';
+                const isFailure =
+                  ev.eventType.includes('fail') || ev.eventType.includes('cancel');
+                return (
+                  <div
+                    key={overrideKey}
+                    className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="font-semibold truncate">
+                        {ev.customerEmail || 'E-mail non communiqué'}
+                      </div>
+                      <div className="opacity-75">
+                        <span className="font-mono text-[11px]">{ev.eventType}</span>
+                        {ev.amountLabel ? ` · ${ev.amountLabel}` : ''}
+                        {ev.tier ? ` · ${ev.tier}` : ''}
+                        {ev.reference ? ` · ${ev.reference}` : ''}
+                      </div>
+                      <div className="text-[11px] opacity-60 tabular-nums">
+                        Reçu le {new Date(ev.receivedAt).toLocaleString('fr-FR')}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {ev.synced ? (
+                        <span className="text-xs font-semibold text-[#1B6849] dark:text-[#5ECE98] inline-flex items-center gap-1">
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Accès accordé</span>
+                        </span>
+                      ) : isSuccess && ev.customerEmail && user ? (
+                        <>
+                          {!ev.tier && (
+                            <select
+                              aria-label="Choisir le palier d’offre SasPay"
+                              value={selectedTier}
+                              onChange={(e) =>
+                                setEventTierOverrides((prev) => ({
+                                  ...prev,
+                                  [overrideKey]: e.target.value as PlanTier,
+                                }))
+                              }
+                              className="min-h-[34px] rounded-xl bg-white dark:bg-[#0C291C] border border-[#07452C]/15 dark:border-[#E4F0E4]/15 px-2 text-xs"
+                            >
+                              <option value="essentiel">Essentiel</option>
+                              <option value="transformation">Transformation</option>
+                              <option value="premium">Premium</option>
+                              <option value="club">Club</option>
+                            </select>
+                          )}
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleGrantFromSaspayEvent(ev)}
+                            className="min-h-[34px] rounded-xl bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] px-3 text-xs font-medium inline-flex items-center gap-1.5"
+                          >
+                            <UserCheck className="w-3.5 h-3.5" />
+                            <span>Accorder l’accès par e-mail</span>
+                          </button>
+                        </>
+                      ) : (
+                        <span className="text-[11px] opacity-65">
+                          {isFailure
+                            ? 'Paiement non abouti'
+                            : !isSuccess
+                              ? 'En attente de confirmation'
+                              : 'E-mail manquant'}
                         </span>
                       )}
                     </div>

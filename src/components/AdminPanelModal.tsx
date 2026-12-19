@@ -444,7 +444,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               ['access', 'Accès & Codes', KeyRound],
               ['members', `Membres (${members.length})`, Users],
               ['content', 'Contenus & JSON', BookOpen],
-              ['offers', 'Offres & Whop', Tag],
+              ['offers', 'Offres & Paiements', Tag],
               ['reminders', 'Rappels', Bell],
               ['moderation', 'Modération', Flag],
               ['appointments', 'Premium RDV', Calendar],

@@ -36,6 +36,29 @@ import {
   verifyWhopWebhookSignature,
 } from './whop.ts';
 import type { WhopPlanTier } from './whop.ts';
+import {
+  DEFAULT_OFFER_NAMES,
+  DEFAULT_OFFER_PRICE_XOF,
+  buildTrustedSaspayReturnUrl,
+  createSaspayCheckoutSession,
+  findConfirmedSaspayPayment,
+  getDefaultSaspayCurrency,
+  getSaspayPublicConfig,
+  isAllowedSaspayEventType,
+  isSafeSaspayUrl,
+  isSaspayApiConfigured,
+  isValidSaspayCurrency,
+  isValidSaspayResourceId,
+  isValidSaspayTier,
+  listRecentSaspayEvents,
+  markSaspayEventSynced,
+  programForSaspayTier,
+  recordSaspayEventToSupabaseIfConfigured,
+  recordSaspayWebhookEvent,
+  testSaspayApiConnection,
+  verifySaspayWebhookSignature,
+} from './saspay.ts';
+import type { SaspayCurrency, SaspayPlanTier } from './saspay.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -391,6 +414,8 @@ export function createApiApp(): Express {
   const checkReminderTestRateLimit = createSlidingWindowLimiter(5, 60 * 60 * 1000);
   const checkWhopVerifyRateLimit = createSlidingWindowLimiter(12, 15 * 60 * 1000);
   const checkWhopCheckoutRateLimit = createSlidingWindowLimiter(15, 15 * 60 * 1000);
+  const checkSaspayVerifyRateLimit = createSlidingWindowLimiter(12, 15 * 60 * 1000);
+  const checkSaspayCheckoutRateLimit = createSlidingWindowLimiter(15, 15 * 60 * 1000);
   const checkMealAnalyzeBurstLimit = createSlidingWindowLimiter(6, 60 * 1000);
   const checkCoachBurstLimit = createSlidingWindowLimiter(6, 60 * 1000);
   const checkRecommendationsBurstLimit = createSlidingWindowLimiter(4, 60 * 1000);
@@ -532,25 +557,59 @@ export function createApiApp(): Express {
     return authUser;
   }
 
-  async function fetchPublicOfferWhopFields(
-    tier: WhopPlanTier
-  ): Promise<{ whopPlanId: string; whopCheckoutUrl: string }> {
-    if (!fbConfig.projectId) return { whopPlanId: '', whopCheckoutUrl: '' };
+  async function fetchPublicOfferPaymentFields(tier: WhopPlanTier): Promise<{
+    whopPlanId: string;
+    whopCheckoutUrl: string;
+    saspayPaymentUrl: string;
+    priceXof: number;
+    name: string;
+    active: boolean;
+  }> {
+    const fallback = {
+      whopPlanId: '',
+      whopCheckoutUrl: '',
+      saspayPaymentUrl: '',
+      priceXof: DEFAULT_OFFER_PRICE_XOF[tier],
+      name: DEFAULT_OFFER_NAMES[tier],
+      active: true,
+    };
+    if (!fbConfig.projectId) return fallback;
     const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
       fbConfig.projectId
     )}/databases/${encodeURIComponent(fbConfig.firestoreDatabaseId)}/documents/offers_config/${encodeURIComponent(
       tier
     )}`;
     try {
-      const resp = await fetch(url);
-      if (!resp.ok) return { whopPlanId: '', whopCheckoutUrl: '' };
-      const doc = (await resp.json()) as { fields?: Record<string, { stringValue?: string }> };
+      const resp = await fetch(url, { signal: AbortSignal.timeout(6000) });
+      if (!resp.ok) return fallback;
+      const doc = (await resp.json()) as {
+        fields?: Record<
+          string,
+          { stringValue?: string; integerValue?: string; doubleValue?: number; booleanValue?: boolean }
+        >;
+      };
+      const rawPrice =
+        doc.fields?.priceXof?.integerValue !== undefined
+          ? Number(doc.fields.priceXof.integerValue)
+          : doc.fields?.priceXof?.doubleValue !== undefined
+            ? Number(doc.fields.priceXof.doubleValue)
+            : NaN;
+      const priceXof =
+        Number.isFinite(rawPrice) && rawPrice > 0 && rawPrice <= 10000000
+          ? Math.round(rawPrice)
+          : fallback.priceXof;
+      const activeField = doc.fields?.active?.booleanValue;
+      const nameField = readFsString(doc.fields, 'name').trim();
       return {
         whopPlanId: readFsString(doc.fields, 'whopPlanId').trim(),
         whopCheckoutUrl: readFsString(doc.fields, 'whopCheckoutUrl').trim(),
+        saspayPaymentUrl: readFsString(doc.fields, 'saspayPaymentUrl').trim(),
+        priceXof,
+        name: nameField || fallback.name,
+        active: typeof activeField === 'boolean' ? activeField : true,
       };
     } catch {
-      return { whopPlanId: '', whopCheckoutUrl: '' };
+      return fallback;
     }
   }
 
@@ -1815,7 +1874,7 @@ ${workoutCatalogText}`;
     const programId = programForTier(tier);
 
     const envPlanId = getEnvPlanIdForTier(tier);
-    const fsOffer = await fetchPublicOfferWhopFields(tier);
+    const fsOffer = await fetchPublicOfferPaymentFields(tier);
     const resolvedPlanId = envPlanId || (isValidWhopPlanId(fsOffer.whopPlanId) ? fsOffer.whopPlanId : '');
 
     if (resolvedPlanId && getWhopPublicConfig().configured) {
@@ -2068,6 +2127,330 @@ ${workoutCatalogText}`;
       return;
     }
     const result = await testWhopApiConnection();
+    res.json(result);
+  });
+
+  // ============================================================================
+  // SASPAY PAYMENTS — FCFA (XOF / XAF) & AFRICA (https://docs.saspay.me/)
+  // ============================================================================
+
+  app.get('/api/payments/saspay/config', (_req, res) => {
+    res.json(getSaspayPublicConfig());
+  });
+
+  app.post('/api/payments/saspay/checkout', async (req, res) => {
+    const authUser = await verifyFirebaseIdToken(req.headers.authorization);
+    if (!authUser) {
+      res.status(401).json({ ok: false, error: 'Connecte-toi avant de lancer le paiement SasPay.' });
+      return;
+    }
+
+    const limit = checkSaspayCheckoutRateLimit(authUser.uid);
+    if (!limit.allowed) {
+      res.status(429).json({ ok: false, error: 'Trop de tentatives. Réessaie dans quelques minutes.' });
+      return;
+    }
+
+    const body = req.body as { tier?: unknown; currency?: unknown } | undefined;
+    if (!isValidSaspayTier(body?.tier)) {
+      res.status(400).json({ ok: false, error: 'Offre sélectionnée invalide.' });
+      return;
+    }
+    const tier: SaspayPlanTier = body.tier;
+    const programId = programForSaspayTier(tier);
+    const currency: SaspayCurrency =
+      body?.currency !== undefined && isValidSaspayCurrency(body.currency)
+        ? (String(body.currency).toUpperCase() as SaspayCurrency)
+        : getDefaultSaspayCurrency();
+
+    // Authoritative server-side offer price — never accept client-supplied amounts.
+    const fsOffer = await fetchPublicOfferPaymentFields(tier);
+    if (!fsOffer.active) {
+      res.status(400).json({ ok: false, error: 'Cette offre est actuellement indisponible.' });
+      return;
+    }
+    if (!Number.isFinite(fsOffer.priceXof) || fsOffer.priceXof <= 0) {
+      res.status(400).json({ ok: false, error: 'Montant FCFA non défini pour cette offre.' });
+      return;
+    }
+
+    if (isSaspayApiConfigured()) {
+      const returnUrl = buildTrustedSaspayReturnUrl(req.get('host'), tier);
+      const created = await createSaspayCheckoutSession({
+        amountXof: fsOffer.priceXof,
+        currency,
+        offerName: fsOffer.name,
+        uid: authUser.uid,
+        email: authUser.email,
+        tier,
+        programId,
+        returnUrl,
+      });
+      if (created.ok && created.checkoutUrl) {
+        res.json({
+          ok: true,
+          mode: 'checkout_session',
+          checkoutUrl: created.checkoutUrl,
+          sessionId: created.sessionId,
+          amount: fsOffer.priceXof,
+          currency,
+        });
+        return;
+      }
+      if (!isSafeSaspayUrl(fsOffer.saspayPaymentUrl)) {
+        res.status(502).json({ ok: false, error: created.error });
+        return;
+      }
+    }
+
+    if (isSafeSaspayUrl(fsOffer.saspayPaymentUrl)) {
+      res.json({
+        ok: true,
+        mode: 'direct_link',
+        checkoutUrl: fsOffer.saspayPaymentUrl,
+        amount: fsOffer.priceXof,
+        currency,
+      });
+      return;
+    }
+
+    res.status(503).json({
+      ok: false,
+      error:
+        'SasPay n’est pas encore configuré pour cette offre. Ajoute SASPAY_API_KEY côté serveur ou renseigne un lien saspay.me dans Admin → Offres & Paiements.',
+    });
+  });
+
+  app.post('/api/payments/saspay/verify', async (req, res) => {
+    const authUser = await verifyFirebaseIdToken(req.headers.authorization);
+    if (!authUser || !authUser.email) {
+      res.status(401).json({ ok: false, error: 'Authentification requise.' });
+      return;
+    }
+
+    const limit = checkSaspayVerifyRateLimit(authUser.uid);
+    if (!limit.allowed) {
+      res.status(429).json({
+        ok: false,
+        error: 'Trop de vérifications récentes. Patiente quelques minutes avant de réessayer.',
+      });
+      return;
+    }
+
+    const body = req.body as { sessionId?: unknown; paymentId?: unknown } | undefined;
+    const sessionId = isValidSaspayResourceId(body?.sessionId) ? body.sessionId.trim() : undefined;
+    const paymentId = isValidSaspayResourceId(body?.paymentId) ? body.paymentId.trim() : undefined;
+
+    const hit = await findConfirmedSaspayPayment({
+      uid: authUser.uid,
+      email: authUser.email,
+      sessionId,
+      paymentId,
+    });
+    if (hit.found) {
+      res.json({
+        ok: true,
+        found: true,
+        tier: hit.tier,
+        source: hit.source,
+        message:
+          'Paiement SasPay confirmé côté serveur pour ton compte ! Si ton accès ne s’est pas encore ouvert automatiquement, l’administratrice peut le synchroniser en un clic depuis Admin → Offres & Paiements.',
+      });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      found: false,
+      message:
+        'Aucun paiement SasPay confirmé trouvé pour ce compte pour le moment. Patiente quelques instants après la validation Mobile Money/carte ou utilise ton code d’accès.',
+    });
+  });
+
+  // SasPay Webhooks endpoint (https://docs.saspay.me/)
+  // Strictly disabled until SASPAY_WEBHOOK_SECRET is configured.
+  app.post('/api/webhooks/saspay', async (req, res) => {
+    const secret = (process.env.SASPAY_WEBHOOK_SECRET || '').trim();
+    if (!secret) {
+      res.status(503).json({
+        ok: false,
+        enabled: false,
+        error:
+          'Webhook SasPay désactivé : configure SASPAY_WEBHOOK_SECRET dans les variables d’environnement.',
+      });
+      return;
+    }
+
+    const rawBody = (req as RequestWithRawBody).rawBody;
+    const webhookTimestamp =
+      typeof req.headers['x-webhook-timestamp'] === 'string'
+        ? req.headers['x-webhook-timestamp']
+        : '';
+    const webhookSignature =
+      typeof req.headers['x-webhook-signature'] === 'string'
+        ? req.headers['x-webhook-signature']
+        : '';
+
+    if (!rawBody) {
+      res.status(400).json({ ok: false, error: 'Corps brut manquant.' });
+      return;
+    }
+
+    const check = verifySaspayWebhookSignature({
+      rawBody,
+      webhookTimestamp,
+      webhookSignature,
+      secret,
+    });
+    if (!check.valid) {
+      res.status(401).json({ ok: false, error: check.reason || 'Signature SasPay invalide.' });
+      return;
+    }
+
+    const payload = req.body as {
+      id?: unknown;
+      event?: unknown;
+      type?: unknown;
+      data?: {
+        id?: unknown;
+        reference?: unknown;
+        checkout_session_id?: unknown;
+        session_id?: unknown;
+        status?: unknown;
+        amount?: unknown;
+        net_amount?: unknown;
+        currency?: unknown;
+        email?: unknown;
+        customer_email?: unknown;
+        customer?: { email?: unknown };
+        metadata?: { uid?: unknown; email?: unknown; tier?: unknown; program_id?: unknown };
+      };
+    } | undefined;
+
+    const eventType =
+      typeof payload?.event === 'string'
+        ? payload.event.trim()
+        : typeof payload?.type === 'string'
+          ? payload.type.trim()
+          : '';
+
+    if (!eventType || !isAllowedSaspayEventType(eventType)) {
+      res.json({ ok: true, ignored: true });
+      return;
+    }
+
+    const d = payload?.data || {};
+    const reference =
+      typeof d.reference === 'string' && d.reference.trim() ? d.reference.trim().slice(0, 120) : null;
+    const sessionId =
+      typeof d.checkout_session_id === 'string' && d.checkout_session_id.trim()
+        ? d.checkout_session_id.trim().slice(0, 120)
+        : typeof d.session_id === 'string' && d.session_id.trim()
+          ? d.session_id.trim().slice(0, 120)
+          : null;
+    const eventId =
+      typeof d.id === 'string' && d.id.trim()
+        ? d.id.trim().slice(0, 120)
+        : reference ||
+          (typeof payload?.id === 'string' && payload.id.trim()
+            ? payload.id.trim().slice(0, 120)
+            : `saspay_${crypto.createHash('sha256').update(`${eventType}:${webhookTimestamp}:${rawBody.toString('utf8')}`).digest('hex').slice(0, 24)}`);
+
+    const tier: SaspayPlanTier | null = isValidSaspayTier(d.metadata?.tier) ? d.metadata.tier : null;
+    const programId = tier ? programForSaspayTier(tier) : null;
+
+    const rawEmail =
+      typeof d.metadata?.email === 'string' && d.metadata.email.trim()
+        ? d.metadata.email
+        : typeof d.customer?.email === 'string' && d.customer.email.trim()
+          ? d.customer.email
+          : typeof d.customer_email === 'string' && d.customer_email.trim()
+            ? d.customer_email
+            : typeof d.email === 'string'
+              ? d.email
+              : '';
+    const customerEmail = rawEmail.trim().toLowerCase();
+    const customerUid =
+      typeof d.metadata?.uid === 'string' && d.metadata.uid.trim()
+        ? d.metadata.uid.trim().slice(0, 128)
+        : null;
+
+    const rawAmount =
+      typeof d.amount === 'string' || typeof d.amount === 'number'
+        ? Number(d.amount)
+        : typeof d.net_amount === 'string' || typeof d.net_amount === 'number'
+          ? Number(d.net_amount)
+          : null;
+    const rawCurr = typeof d.currency === 'string' ? d.currency.trim().toUpperCase() : '';
+    const currency: SaspayCurrency | null = rawCurr === 'XOF' || rawCurr === 'XAF' ? rawCurr : null;
+    const amountLabel =
+      rawAmount !== null && Number.isFinite(rawAmount)
+        ? `${Math.round(rawAmount).toLocaleString('fr-FR')} ${currency || 'FCFA'}`
+        : null;
+
+    const dedupKey = `${eventType}:${eventId}`;
+    const saved = recordSaspayWebhookEvent(
+      {
+        id: eventId,
+        reference,
+        sessionId,
+        eventType,
+        tier,
+        programId,
+        amountLabel,
+        currency,
+        customerEmail: EMAIL_REGEX.test(customerEmail) ? customerEmail : '',
+        customerUid,
+      },
+      dedupKey
+    );
+
+    if (saved.duplicate) {
+      res.json({ ok: true, duplicate: true, eventType });
+      return;
+    }
+
+    await recordSaspayEventToSupabaseIfConfigured({
+      idempotencyKey: dedupKey,
+      eventType,
+      programId,
+      planTier: tier,
+      customerEmail: EMAIL_REGEX.test(customerEmail) ? customerEmail : '',
+      currency,
+      amountMinor:
+        rawAmount !== null && Number.isFinite(rawAmount) ? Math.round(rawAmount) : null,
+    });
+
+    res.json({ ok: true, received: true, duplicate: false, eventType });
+  });
+
+  app.get('/api/admin/saspay/events', async (req, res) => {
+    const admin = await requireVerifiedAdmin(req.headers.authorization);
+    if (!admin) {
+      res.status(403).json({ error: 'Accès administrateur requis.' });
+      return;
+    }
+    res.json({ events: listRecentSaspayEvents() });
+  });
+
+  app.post('/api/admin/saspay/events/:id/synced', async (req, res) => {
+    const admin = await requireVerifiedAdmin(req.headers.authorization);
+    if (!admin) {
+      res.status(403).json({ error: 'Accès administrateur requis.' });
+      return;
+    }
+    const id = typeof req.params.id === 'string' ? req.params.id.slice(0, 128) : '';
+    const updated = markSaspayEventSynced(id);
+    res.json({ ok: updated });
+  });
+
+  app.post('/api/admin/saspay/test', async (req, res) => {
+    const admin = await requireVerifiedAdmin(req.headers.authorization);
+    if (!admin) {
+      res.status(403).json({ ok: false, error: 'Accès administrateur requis.' });
+      return;
+    }
+    const result = await testSaspayApiConnection();
     res.json(result);
   });
 

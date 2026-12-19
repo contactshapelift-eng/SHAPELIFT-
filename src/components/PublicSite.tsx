@@ -42,6 +42,7 @@ import {
 import { PWAInstallButton } from './PWAInstallButton';
 import { useTheme } from './ThemeProvider';
 import { isSafeWhopUrl } from '../lib/whop';
+import { isSafeSaspayUrl } from '../lib/saspay';
 
 interface PublicSiteProps {
   activePage: PublicPageId;
@@ -389,12 +390,28 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
             </div>
 
             <div className="mt-6 space-y-2.5">
-              {isSignedIn && isSafeWhopUrl(offer.whopCheckoutUrl) && offer.whopCheckoutUrl ? (
+              {isSignedIn &&
+              currency === 'XOF' &&
+              isSafeSaspayUrl(offer.saspayPaymentUrl) &&
+              offer.saspayPaymentUrl ? (
+                <a
+                  href={offer.saspayPaymentUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`w-full min-h-[46px] rounded-full px-4 py-2.5 text-sm font-semibold inline-flex items-center justify-center text-center transition-opacity hover:opacity-95 ${
+                    offer.highlighted
+                      ? 'bg-[#5ECE98] text-[#071A12]'
+                      : 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] dark:text-[#071A12]'
+                  }`}
+                >
+                  Payer {offer.name} en FCFA (SasPay)
+                </a>
+              ) : isSignedIn && isSafeWhopUrl(offer.whopCheckoutUrl) && offer.whopCheckoutUrl ? (
                 <a
                   href={offer.whopCheckoutUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={`w-full min-h-[46px] rounded-full px-4 py-2.5 text-sm font-semibold inline-flex items-center justify-center transition-opacity hover:opacity-95 ${
+                  className={`w-full min-h-[46px] rounded-full px-4 py-2.5 text-sm font-semibold inline-flex items-center justify-center text-center transition-opacity hover:opacity-95 ${
                     offer.highlighted
                       ? 'bg-[#5ECE98] text-[#071A12]'
                       : 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] dark:text-[#071A12]'
@@ -420,9 +437,13 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                   offer.highlighted ? 'text-[#E4F0E4]/75' : 'text-[#07452C]/60 dark:text-[#E4F0E4]/60'
                 }`}
               >
-                {isSafeWhopUrl(offer.whopCheckoutUrl) || offer.whopPlanId
-                  ? 'Paiement sécurisé via Whop · Activation par compte ou code.'
-                  : offer.accessConditions}
+                {currency === 'XOF'
+                  ? isSafeSaspayUrl(offer.saspayPaymentUrl)
+                    ? 'Paiement sécurisé FCFA via SasPay (Mobile Money & carte) · Activation par compte ou code.'
+                    : 'Paiement FCFA via SasPay (Mobile Money & carte) ou EUR via Whop depuis ton espace.'
+                  : isSafeWhopUrl(offer.whopCheckoutUrl) || offer.whopPlanId
+                    ? 'Paiement sécurisé via Whop (EUR) ou SasPay (FCFA) · Activation par compte ou code.'
+                    : offer.accessConditions}
               </p>
             </div>
           </article>
@@ -1102,7 +1123,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
             <section className="rounded-3xl bg-[#E4F0E4]/65 dark:bg-[#0C291C] border border-[#07452C]/10 dark:border-[#E4F0E4]/10 p-7 space-y-2.5">
               <h2 className="text-lg font-semibold">Paiement & activation de ton accès</h2>
               <p className="text-sm text-[#07452C]/80 dark:text-[#E4F0E4]/80 leading-relaxed">
-                Les paiements sont traités exclusivement via un prestataire externe sécurisé, principalement <strong>Whop</strong> (ainsi que tout autre prestataire configuré : carte bancaire en Europe/international et Mobile Money en Afrique francophone). Aucune donnée bancaire n’est stockée dans SHAPELIFT. Après validation du paiement, ton accès est débloqué via vérification Whop, webhook serveur signé, attribution sur ton e-mail ou code d’accès unique.
+                Les paiements sont traités exclusivement via des prestataires externes sécurisés : <strong>Whop</strong> (EUR / international par carte bancaire) et <strong>SasPay</strong> (FCFA XOF / XAF en Afrique francophone par Mobile Money et carte bancaire). Aucune donnée bancaire n’est stockée dans SHAPELIFT. Après validation du paiement, ton accès est débloqué après vérification serveur (API, webhook signé, attribution sur ton e-mail ou code d’accès unique).
               </p>
             </section>
           </div>

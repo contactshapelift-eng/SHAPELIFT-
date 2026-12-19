@@ -10,6 +10,7 @@ import {
   LogOut,
   RefreshCw,
   Shield,
+  Smartphone,
   Sparkles,
 } from 'lucide-react';
 import { auth } from '../lib/firebase';
@@ -21,6 +22,13 @@ import {
   isSafeWhopUrl,
   verifyWhopMembership,
 } from '../lib/whop';
+import {
+  SaspayPublicConfig,
+  createSaspayCheckoutSession,
+  fetchSaspayPublicConfig,
+  isSafeSaspayUrl,
+  verifySaspayPayment,
+} from '../lib/saspay';
 import { DEFAULT_OFFERS, formatPrice } from '../data/saasCatalog';
 import { CurrencyCode, LegalDocId, OfferPlan, PlanTier, ProgramId } from '../types/app';
 import { triggerHaptic } from '../lib/haptics';
@@ -51,12 +59,21 @@ export const AccessUnlockView: React.FC<AccessUnlockViewProps> = ({
   const [loading, setLoading] = useState(false);
   const [checkingEmail, setCheckingEmail] = useState(false);
   const [checkingWhop, setCheckingWhop] = useState(false);
+  const [checkingSaspay, setCheckingSaspay] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [whopConfig, setWhopConfig] = useState<WhopPublicConfig | null>(null);
-  const [creatingTier, setCreatingTier] = useState<PlanTier | null>(null);
-  const [readyCheckout, setReadyCheckout] = useState<{ tier: PlanTier; url: string } | null>(null);
-  const [whopReturnNotice, setWhopReturnNotice] = useState(false);
+  const [saspayConfig, setSaspayConfig] = useState<SaspayPublicConfig | null>(null);
+  const [creatingCheckout, setCreatingCheckout] = useState<{
+    tier: PlanTier;
+    provider: 'whop' | 'saspay';
+  } | null>(null);
+  const [readyCheckout, setReadyCheckout] = useState<{
+    tier: PlanTier;
+    provider: 'whop' | 'saspay';
+    url: string;
+  } | null>(null);
+  const [returnNotice, setReturnNotice] = useState<'whop' | 'saspay' | null>(null);
 
   const visibleOffers = (offers && offers.length > 0 ? offers : DEFAULT_OFFERS).filter(
     (o) => o.active !== false
@@ -64,8 +81,10 @@ export const AccessUnlockView: React.FC<AccessUnlockViewProps> = ({
 
   useEffect(() => {
     let active = true;
-    void fetchWhopPublicConfig().then((cfg) => {
-      if (active) setWhopConfig(cfg);
+    void Promise.all([fetchWhopPublicConfig(), fetchSaspayPublicConfig()]).then(([wCfg, sCfg]) => {
+      if (!active) return;
+      setWhopConfig(wCfg);
+      setSaspayConfig(sCfg);
     });
     return () => {
       active = false;
@@ -87,49 +106,130 @@ export const AccessUnlockView: React.FC<AccessUnlockViewProps> = ({
       const res = await verifyWhopMembership(user);
       if (res.found) {
         triggerHaptic('success');
-        setStatusMsg(res.message);
-      } else {
-        setStatusMsg(res.message);
       }
+      setStatusMsg(res.message);
     } finally {
       setCheckingWhop(false);
     }
   }, [user, onUnlocked]);
 
-  // Detect return from Whop checkout (?payment=whop_return) — never trust redirect alone; verify server-side
+  const handleVerifySaspay = useCallback(
+    async (overrideSessionId?: string, overridePaymentId?: string) => {
+      setError(null);
+      setStatusMsg(null);
+      setCheckingSaspay(true);
+      try {
+        const grantedCount = await claimPendingEmailGrants(user);
+        if (grantedCount > 0) {
+          triggerHaptic('success');
+          setStatusMsg('Ton accès est activé ! Ouverture de ton jardin…');
+          await onUnlocked('objectif-forme-30');
+          return;
+        }
+        let storedSessionId: string | undefined;
+        try {
+          storedSessionId = window.sessionStorage.getItem('sl_saspay_last_session') || undefined;
+        } catch {
+          storedSessionId = undefined;
+        }
+        const res = await verifySaspayPayment(user, {
+          sessionId: overrideSessionId || storedSessionId,
+          paymentId: overridePaymentId,
+        });
+        if (res.found) {
+          triggerHaptic('success');
+          try {
+            window.sessionStorage.removeItem('sl_saspay_last_session');
+          } catch {
+            // Ignore storage restrictions
+          }
+        }
+        setStatusMsg(res.message);
+      } finally {
+        setCheckingSaspay(false);
+      }
+    },
+    [user, onUnlocked]
+  );
+
+  // Detect return from Whop or SasPay checkout — never trust redirect alone; always verify server-side
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('payment') === 'whop_return') {
-      setWhopReturnNotice(true);
+    const paymentParam = params.get('payment');
+    if (paymentParam === 'whop_return' || paymentParam === 'saspay_return') {
+      const sessionId = params.get('session_id') || params.get('checkout_session_id') || undefined;
+      const paymentId = params.get('payment_id') || params.get('reference') || undefined;
       params.delete('payment');
       params.delete('tier');
+      params.delete('session_id');
+      params.delete('checkout_session_id');
+      params.delete('payment_id');
+      params.delete('reference');
       const nextSearch = params.toString();
       window.history.replaceState(
         null,
         '',
         `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}`
       );
-      void handleVerifyWhop();
+      if (paymentParam === 'whop_return') {
+        setReturnNotice('whop');
+        void handleVerifyWhop();
+      } else {
+        setCurrency('XOF');
+        setReturnNotice('saspay');
+        void handleVerifySaspay(sessionId, paymentId);
+      }
     }
-  }, [handleVerifyWhop]);
+  }, [handleVerifyWhop, handleVerifySaspay]);
 
   const handleStartWhopCheckout = async (offer: OfferPlan) => {
     setError(null);
     setStatusMsg(null);
-    setCreatingTier(offer.tier);
+    setCreatingCheckout({ tier: offer.tier, provider: 'whop' });
     setReadyCheckout(null);
     try {
       const res = await createWhopCheckoutSession(user, offer.tier);
       if (res.ok && res.checkoutUrl) {
-        setReadyCheckout({ tier: offer.tier, url: res.checkoutUrl });
+        setReadyCheckout({ tier: offer.tier, provider: 'whop', url: res.checkoutUrl });
         setStatusMsg(
-          `Ta page de paiement sécurisée Whop pour ${offer.name} est prête. Cliquez sur « Finaliser sur Whop » ci-dessous.`
+          `Ta page de paiement sécurisée Whop pour ${offer.name} est prête. Clique sur « Finaliser sur Whop » ci-dessous.`
         );
       } else {
         setError(res.error || 'Paiement Whop indisponible pour cette offre.');
       }
     } finally {
-      setCreatingTier(null);
+      setCreatingCheckout(null);
+    }
+  };
+
+  const handleStartSaspayCheckout = async (offer: OfferPlan) => {
+    setError(null);
+    setStatusMsg(null);
+    setCreatingCheckout({ tier: offer.tier, provider: 'saspay' });
+    setReadyCheckout(null);
+    try {
+      const res = await createSaspayCheckoutSession(
+        user,
+        offer.tier,
+        saspayConfig?.defaultCurrency
+      );
+      if (res.ok && res.checkoutUrl) {
+        if (res.sessionId) {
+          try {
+            window.sessionStorage.setItem('sl_saspay_last_session', res.sessionId);
+          } catch {
+            // Ignore storage restrictions
+          }
+        }
+        setReadyCheckout({ tier: offer.tier, provider: 'saspay', url: res.checkoutUrl });
+        setStatusMsg(
+          `Ta page de paiement sécurisée SasPay pour ${offer.name} est prête. Clique sur « Finaliser sur SasPay » ci-dessous.`
+        );
+      } else {
+        setError(res.error || 'Paiement SasPay indisponible pour cette offre.');
+      }
+    } finally {
+      setCreatingCheckout(null);
     }
   };
 
@@ -218,21 +318,27 @@ export const AccessUnlockView: React.FC<AccessUnlockViewProps> = ({
           </div>
         </header>
 
-        {whopReturnNotice && (
+        {returnNotice && (
           <div
             role="status"
             className="rounded-3xl bg-[#E4F0E4] dark:bg-[#1B6849]/40 border border-[#1B6849]/25 px-5 py-4 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm"
           >
             <p className="leading-relaxed">
-              Merci pour ta commande Whop ! Par sécurité, nous vérifions toujours la confirmation serveur du paiement avant d’ouvrir l’accès.
+              Merci pour ta commande {returnNotice === 'saspay' ? 'SasPay' : 'Whop'} ! Par sécurité, nous vérifions toujours la confirmation serveur du paiement avant d’ouvrir l’accès.
             </p>
             <button
               type="button"
-              disabled={checkingWhop}
-              onClick={() => void handleVerifyWhop()}
+              disabled={returnNotice === 'saspay' ? checkingSaspay : checkingWhop}
+              onClick={() =>
+                void (returnNotice === 'saspay' ? handleVerifySaspay() : handleVerifyWhop())
+              }
               className="min-h-[40px] rounded-xl bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] px-4 text-xs font-medium inline-flex items-center gap-1.5 shrink-0"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${checkingWhop ? 'animate-spin' : ''}`} />
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${
+                  (returnNotice === 'saspay' ? checkingSaspay : checkingWhop) ? 'animate-spin' : ''
+                }`}
+              />
               <span>Revérifier mon paiement</span>
             </button>
           </div>
@@ -248,7 +354,7 @@ export const AccessUnlockView: React.FC<AccessUnlockViewProps> = ({
               Débloque ton programme Shapelift
             </h1>
             <p className="mt-2 text-sm text-[#07452C]/75 dark:text-[#E4F0E4]/80 leading-relaxed">
-              Choisis une offre ci-dessous pour régler en toute sécurité avec Whop, ou saisis le code d’accès reçu après ta commande.
+              Choisis une offre ci-dessous pour régler en EUR avec Whop ou en FCFA (Mobile Money / carte) avec SasPay, ou saisis le code d’accès reçu après ta commande.
             </p>
           </div>
 
@@ -306,6 +412,16 @@ export const AccessUnlockView: React.FC<AccessUnlockViewProps> = ({
                 <CreditCard className="w-3.5 h-3.5" />
                 <span>{checkingWhop ? 'Vérification Whop…' : 'Déjà payé sur Whop ? Vérifier'}</span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => void handleVerifySaspay()}
+                disabled={checkingSaspay}
+                className="inline-flex items-center gap-2 text-xs font-medium text-[#07452C] dark:text-[#5ECE98] hover:underline min-h-[40px]"
+              >
+                <Smartphone className="w-3.5 h-3.5" />
+                <span>{checkingSaspay ? 'Vérification SasPay…' : 'Déjà payé sur SasPay ? Vérifier'}</span>
+              </button>
             </div>
 
             {isAdmin && (
@@ -315,19 +431,21 @@ export const AccessUnlockView: React.FC<AccessUnlockViewProps> = ({
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#E8774E] hover:underline min-h-[40px]"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Admin : codes & Whop</span>
+                <span>Admin : codes & paiements</span>
               </button>
             )}
           </div>
         </section>
 
-        {/* Offers overview with Whop payment */}
+        {/* Offers overview with Whop (EUR) & SasPay (FCFA) */}
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-xl font-semibold">Les offres SHAPELIFT · Paiement Whop</h2>
+              <h2 className="text-xl font-semibold">
+                Les offres SHAPELIFT · {currency === 'XOF' ? 'FCFA (SasPay)' : 'EUR (Whop)'}
+              </h2>
               <p className="text-xs text-[#07452C]/70 dark:text-[#E4F0E4]/70">
-                Utilise la même adresse e-mail ({user.email}) lors du règlement sur Whop pour faciliter l’activation.
+                Utilise la même adresse e-mail ({user.email}) lors du règlement (Whop en EUR/carte ou SasPay en FCFA/Mobile Money) pour faciliter l’activation.
               </p>
             </div>
             <div className="inline-flex rounded-xl bg-[#E4F0E4] dark:bg-[#0C291C] p-1">
@@ -336,13 +454,13 @@ export const AccessUnlockView: React.FC<AccessUnlockViewProps> = ({
                   key={c}
                   type="button"
                   onClick={() => setCurrency(c)}
-                  className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold ${
+                  className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap ${
                     currency === c
                       ? 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6]'
                       : 'text-[#07452C]/75 dark:text-[#E4F0E4]/75'
                   }`}
                 >
-                  {c === 'EUR' ? 'EUR' : 'FCFA'}
+                  {c === 'EUR' ? 'EUR (Whop)' : 'FCFA (SasPay)'}
                 </button>
               ))}
             </div>
@@ -350,15 +468,173 @@ export const AccessUnlockView: React.FC<AccessUnlockViewProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
             {visibleOffers.map((offer) => {
-              const hasDirectLink = isSafeWhopUrl(offer.whopCheckoutUrl);
-              const hasApiPlan = Boolean(
+              const hasWhopDirect = isSafeWhopUrl(offer.whopCheckoutUrl);
+              const hasWhopApi = Boolean(
                 whopConfig?.configured &&
                   (offer.whopPlanId || whopConfig.plansConfigured[offer.tier])
               );
-              const sessionUrl =
-                readyCheckout?.tier === offer.tier && isSafeWhopUrl(readyCheckout.url)
+              const hasWhop = hasWhopDirect || hasWhopApi;
+
+              const hasSaspayDirect = isSafeSaspayUrl(offer.saspayPaymentUrl);
+              const hasSaspayApi = Boolean(saspayConfig?.configured && offer.priceXof > 0);
+              const hasSaspay = hasSaspayDirect || hasSaspayApi;
+
+              const whopSessionUrl =
+                readyCheckout?.tier === offer.tier &&
+                readyCheckout.provider === 'whop' &&
+                isSafeWhopUrl(readyCheckout.url)
                   ? readyCheckout.url
                   : null;
+              const saspaySessionUrl =
+                readyCheckout?.tier === offer.tier &&
+                readyCheckout.provider === 'saspay' &&
+                isSafeSaspayUrl(readyCheckout.url)
+                  ? readyCheckout.url
+                  : null;
+
+              const primaryBtnClass = `w-full min-h-[44px] rounded-2xl px-4 py-2 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-60 ${
+                offer.highlighted
+                  ? 'bg-[#E8774E] text-[#FBFCF6]'
+                  : 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6]'
+              }`;
+              const secondaryBtnClass = `w-full min-h-[38px] rounded-2xl border px-3 py-1.5 text-[11px] font-medium inline-flex items-center justify-center gap-1.5 disabled:opacity-60 ${
+                offer.highlighted
+                  ? 'border-[#FBFCF6]/35 text-[#FBFCF6] hover:bg-white/10'
+                  : 'border-[#07452C]/20 dark:border-[#E4F0E4]/20 hover:bg-[#E4F0E4]/45 dark:hover:bg-[#061810]'
+              }`;
+
+              const renderWhopAction = (isPrimary: boolean) => {
+                const cls = isPrimary ? primaryBtnClass : secondaryBtnClass;
+                if (whopSessionUrl) {
+                  return (
+                    <a
+                      href={whopSessionUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full min-h-[44px] rounded-2xl bg-[#E8774E] text-[#FBFCF6] px-4 py-2 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-95"
+                    >
+                      <span>Finaliser sur Whop</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  );
+                }
+                if (hasWhopDirect && offer.whopCheckoutUrl) {
+                  return (
+                    <a
+                      href={offer.whopCheckoutUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={cls}
+                    >
+                      <CreditCard className="w-3.5 h-3.5" />
+                      <span>{isPrimary ? 'Payer avec Whop' : 'Ou payer en EUR (Whop)'}</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  );
+                }
+                if (hasWhopApi) {
+                  const isCreating =
+                    creatingCheckout?.tier === offer.tier && creatingCheckout.provider === 'whop';
+                  return (
+                    <button
+                      type="button"
+                      disabled={isCreating}
+                      onClick={() => void handleStartWhopCheckout(offer)}
+                      className={cls}
+                    >
+                      <CreditCard className="w-3.5 h-3.5" />
+                      <span>
+                        {isCreating
+                          ? 'Préparation…'
+                          : isPrimary
+                            ? 'Payer avec Whop'
+                            : 'Ou payer en EUR (Whop)'}
+                      </span>
+                    </button>
+                  );
+                }
+                return null;
+              };
+
+              const renderSaspayAction = (isPrimary: boolean) => {
+                const cls = isPrimary ? primaryBtnClass : secondaryBtnClass;
+                if (saspaySessionUrl) {
+                  return (
+                    <a
+                      href={saspaySessionUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full min-h-[44px] rounded-2xl bg-[#E8774E] text-[#FBFCF6] px-4 py-2 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-95"
+                    >
+                      <span>Finaliser sur SasPay</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  );
+                }
+                if (hasSaspayApi) {
+                  const isCreating =
+                    creatingCheckout?.tier === offer.tier && creatingCheckout.provider === 'saspay';
+                  return (
+                    <button
+                      type="button"
+                      disabled={isCreating}
+                      onClick={() => void handleStartSaspayCheckout(offer)}
+                      className={cls}
+                    >
+                      <Smartphone className="w-3.5 h-3.5" />
+                      <span>
+                        {isCreating
+                          ? 'Préparation…'
+                          : isPrimary
+                            ? 'Payer en FCFA (SasPay)'
+                            : 'Ou payer en FCFA (SasPay)'}
+                      </span>
+                    </button>
+                  );
+                }
+                if (hasSaspayDirect && offer.saspayPaymentUrl) {
+                  return (
+                    <a
+                      href={offer.saspayPaymentUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={cls}
+                    >
+                      <Smartphone className="w-3.5 h-3.5" />
+                      <span>
+                        {isPrimary ? 'Payer en FCFA (SasPay)' : 'Ou payer en FCFA (SasPay)'}
+                      </span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  );
+                }
+                return null;
+              };
+
+              const preferSaspay = currency === 'XOF';
+              const primaryAction = preferSaspay
+                ? hasSaspay
+                  ? renderSaspayAction(true)
+                  : renderWhopAction(true)
+                : hasWhop
+                  ? renderWhopAction(true)
+                  : renderSaspayAction(true);
+              const secondaryAction = preferSaspay
+                ? hasSaspay && hasWhop
+                  ? renderWhopAction(false)
+                  : null
+                : hasWhop && hasSaspay
+                  ? renderSaspayAction(false)
+                  : null;
+
+              const footerNote =
+                hasWhop && hasSaspay
+                  ? 'Paiement sécurisé via Whop (EUR) ou SasPay (FCFA · Mobile Money & carte).'
+                  : hasSaspay
+                    ? 'Paiement sécurisé FCFA via SasPay (Mobile Money & carte).'
+                    : hasWhop
+                      ? 'Paiement sécurisé géré par Whop.'
+                      : offer.accessConditions;
 
               return (
                 <article
@@ -397,69 +673,24 @@ export const AccessUnlockView: React.FC<AccessUnlockViewProps> = ({
                   </div>
 
                   <div className="space-y-2">
-                    {sessionUrl ? (
-                      <a
-                        href={sessionUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full min-h-[44px] rounded-2xl bg-[#E8774E] text-[#FBFCF6] px-4 py-2 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-95"
-                      >
-                        <span>Finaliser sur Whop</span>
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
-                    ) : hasDirectLink && offer.whopCheckoutUrl ? (
-                      <a
-                        href={offer.whopCheckoutUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={`w-full min-h-[44px] rounded-2xl px-4 py-2 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-95 ${
-                          offer.highlighted
-                            ? 'bg-[#E8774E] text-[#FBFCF6]'
-                            : 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6]'
-                        }`}
-                      >
-                        <CreditCard className="w-3.5 h-3.5" />
-                        <span>Payer avec Whop</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    ) : hasApiPlan ? (
-                      <button
-                        type="button"
-                        disabled={creatingTier === offer.tier}
-                        onClick={() => void handleStartWhopCheckout(offer)}
-                        className={`w-full min-h-[44px] rounded-2xl px-4 py-2 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-60 ${
-                          offer.highlighted
-                            ? 'bg-[#E8774E] text-[#FBFCF6]'
-                            : 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6]'
-                        }`}
-                      >
-                        <CreditCard className="w-3.5 h-3.5" />
-                        <span>
-                          {creatingTier === offer.tier ? 'Préparation…' : 'Payer avec Whop'}
-                        </span>
-                      </button>
-                    ) : isAdmin ? (
+                    {primaryAction}
+                    {secondaryAction}
+                    {!primaryAction && isAdmin && (
                       <button
                         type="button"
                         onClick={onOpenAdmin}
-                        className={`w-full min-h-[40px] rounded-2xl border px-3 text-xs font-medium ${
-                          offer.highlighted
-                            ? 'border-[#FBFCF6]/35 text-[#FBFCF6] hover:bg-white/10'
-                            : 'border-[#07452C]/20 dark:border-[#E4F0E4]/20 hover:bg-[#E4F0E4]/45'
-                        }`}
+                        className={secondaryBtnClass}
                       >
-                        Configurer le lien Whop
+                        Configurer Whop / SasPay
                       </button>
-                    ) : null}
+                    )}
 
                     <p
                       className={`text-[11px] leading-snug ${
                         offer.highlighted ? 'text-[#E4F0E4]/75' : 'opacity-65'
                       }`}
                     >
-                      {hasDirectLink || hasApiPlan
-                        ? 'Paiement sécurisé géré par Whop.'
-                        : offer.accessConditions}
+                      {footerNote}
                     </p>
                   </div>
                 </article>
