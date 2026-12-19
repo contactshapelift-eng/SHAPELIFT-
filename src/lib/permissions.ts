@@ -86,7 +86,7 @@ export function computeUserPermissions(
     canAccessProgram90: has90 || isTransformationOrClub,
     canAccessCommunity: isTransformationOrClub,
     canAccessCommunityPremium: isPremium,
-    canAccessCoachAI: isTransformationOrClub,
+    canAccessCoachAI: isAnyMember,
     canAccessFoodJournal: isAnyMember,
     canAccessMealPlanner: isAnyMember,
     canAccessPremiumSpace: isPremium,

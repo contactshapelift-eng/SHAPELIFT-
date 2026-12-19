@@ -20,6 +20,7 @@ import {
   UserProfile,
 } from '../types/app';
 import { triggerHaptic } from '../lib/haptics';
+import { recipeHasAllergyConflict, scoreRecipeForProfile } from '../lib/recommendations';
 import { CookingModeModal } from './CookingModeModal';
 import { FoodJournalView } from './FoodJournalView';
 import { MealPlannerView } from './MealPlannerView';
@@ -39,6 +40,8 @@ interface RecipesViewProps {
   onDeleteFoodLog?: (id: string) => Promise<void>;
   user?: User;
   initialSectionTab?: 'library' | 'planner' | 'journal';
+  initialRecipeId?: string | null;
+  onInitialRecipeConsumed?: () => void;
 }
 
 const CATEGORIES: ('Toutes' | RecipeCategory)[] = [
@@ -111,6 +114,8 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
   onDeleteFoodLog,
   user,
   initialSectionTab,
+  initialRecipeId,
+  onInitialRecipeConsumed,
 }) => {
   const [sectionTab, setSectionTab] = useState<'library' | 'planner' | 'journal'>(
     initialSectionTab || 'library'
@@ -123,6 +128,8 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
   }, [initialSectionTab]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<'Toutes' | RecipeCategory>('Toutes');
+  const [sortForMe, setSortForMe] = useState(true);
+  const [hideAllergies, setHideAllergies] = useState(Boolean(profile.allergies && profile.allergies.length > 0));
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [filterVeg, setFilterVeg] = useState(profile.diet === 'vegetarien');
   const [filterExpress, setFilterExpress] = useState(false);
@@ -133,6 +140,17 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
 
   const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
   const [cookingRecipe, setCookingRecipe] = useState<Recipe | null>(null);
+
+  useEffect(() => {
+    if (!initialRecipeId) return;
+    const match = recipes.find((r) => r.id === initialRecipeId);
+    if (match) {
+      setSectionTab('library');
+      setSelectedRecipe(match);
+      onRecipeViewed?.(match);
+    }
+    onInitialRecipeConsumed?.();
+  }, [initialRecipeId, recipes, onRecipeViewed, onInitialRecipeConsumed]);
 
   useEffect(() => {
     if (!selectedRecipe) return;
@@ -153,11 +171,14 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
     onRecipeViewed?.(recipe);
   };
 
+  const hasAllergies = Boolean(profile.allergies && profile.allergies.length > 0);
+
   const filteredRecipes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return recipes.filter((r) => {
+    const list = recipes.filter((r) => {
       if (selectedCategory !== 'Toutes' && r.category !== selectedCategory) return false;
       if (onlyFavorites && !favoriteIds.includes(r.id)) return false;
+      if (hideAllergies && hasAllergies && recipeHasAllergyConflict(r, profile.allergies)) return false;
       if (filterVeg && !r.vegetarian) return false;
       if (filterExpress && !r.express) return false;
       if (filterNoCook && !r.noCook) return false;
@@ -171,12 +192,23 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
       }
       return true;
     });
+
+    if (sortForMe) {
+      return [...list].sort(
+        (a, b) => scoreRecipeForProfile(b, profile) - scoreRecipeForProfile(a, profile)
+      );
+    }
+    return list;
   }, [
     recipes,
     searchQuery,
     selectedCategory,
     onlyFavorites,
     favoriteIds,
+    hideAllergies,
+    hasAllergies,
+    profile,
+    sortForMe,
     filterVeg,
     filterExpress,
     filterNoCook,
@@ -273,6 +305,19 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
+                onClick={() => setSortForMe((v) => !v)}
+                className={`min-h-[38px] rounded-xl px-3.5 text-xs font-medium inline-flex items-center gap-1.5 border transition-colors ${
+                  sortForMe
+                    ? 'bg-[#07452C] dark:bg-[#5ECE98] border-transparent text-[#FBFCF6] dark:text-[#071A12] font-semibold'
+                    : 'bg-transparent border-[#07452C]/15 dark:border-[#E4F0E4]/20'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Pour moi</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setOnlyFavorites((v) => !v)}
                 className={`min-h-[38px] rounded-xl px-3.5 text-xs font-medium inline-flex items-center gap-1.5 border transition-colors ${
                   onlyFavorites
@@ -343,7 +388,30 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
               >
                 Économiques
               </button>
+
+              {hasAllergies && (
+                <button
+                  type="button"
+                  onClick={() => setHideAllergies((v) => !v)}
+                  className={`min-h-[38px] rounded-xl px-3.5 text-xs font-medium border transition-colors ${
+                    hideAllergies
+                      ? 'bg-[#E8774E]/15 border-[#E8774E] text-[#8C3618] dark:text-[#FFC0AA]'
+                      : 'bg-transparent border-[#07452C]/15 dark:border-[#E4F0E4]/20'
+                  }`}
+                >
+                  {hideAllergies ? 'Sans mes exclusions' : 'Exclusions affichées'}
+                </button>
+              )}
             </div>
+
+            {(sortForMe || (hasAllergies && hideAllergies)) && (
+              <p className="text-xs text-[#07452C]/65 dark:text-[#D6E8DE]/75">
+                {sortForMe ? 'Triées en priorité selon ton profil (style de cuisine, temps disponible, objectif).' : ''}
+                {hasAllergies && hideAllergies
+                  ? `${sortForMe ? ' ' : ''}Exclusions masquées : ${profile.allergies!.join(', ')}.`
+                  : ''}
+              </p>
+            )}
           </div>
 
           {/* Recipe Grid */}

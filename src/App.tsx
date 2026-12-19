@@ -220,6 +220,7 @@ function MainApp() {
   const [activeTab, setActiveTab] = useState<TabId>('jardin');
   const [moiInitialSubTab, setMoiInitialSubTab] = useState<'coach' | 'settings'>('coach');
   const [recipesInitialSubTab, setRecipesInitialSubTab] = useState<'library' | 'planner' | 'journal'>('library');
+  const [pendingRecipeId, setPendingRecipeId] = useState<string | null>(null);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [adminDeniedNotice, setAdminDeniedNotice] = useState(false);
@@ -1191,6 +1192,21 @@ function MainApp() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const openRecipeFromGarden = (recipe: { id: string }) => {
+    setRecipesInitialSubTab('library');
+    setPendingRecipeId(recipe.id);
+    setActiveTab('recettes');
+    setMobileMoreOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openCoachTab = () => {
+    setMoiInitialSubTab('coach');
+    setActiveTab('moi');
+    setMobileMoreOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   return (
     <div className="min-h-screen bg-[#FBFCF6] dark:bg-[#061810] text-[#07452C] dark:text-[#F4F7F2] flex flex-col lg:flex-row">
       <a
@@ -1285,13 +1301,20 @@ function MainApp() {
 
           {activeTab === 'jardin' && (
             <GardenView
+              user={user}
               profile={profile}
               todayCheckin={todayCheckin}
               recentCheckins={recentCheckins}
               foodLogs={foodLogs}
               workoutLogs={workoutLogs}
+              recipes={recipes}
               programBundle={programBundle}
               onNavigate={selectTab}
+              onOpenRecipe={openRecipeFromGarden}
+              onReplayOnboarding={() => {
+                void handleUpdateProfile({ onboardingCompleted: false });
+              }}
+              onOpenCoach={openCoachTab}
               onOpenReminderSettings={() => {
                 setMoiInitialSubTab('settings');
                 selectTab('moi');
@@ -1339,6 +1362,8 @@ function MainApp() {
               onDeleteFoodLog={handleDeleteFoodLog}
               user={user}
               initialSectionTab={recipesInitialSubTab}
+              initialRecipeId={pendingRecipeId}
+              onInitialRecipeConsumed={() => setPendingRecipeId(null)}
             />
           )}
 

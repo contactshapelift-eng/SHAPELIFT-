@@ -151,7 +151,7 @@ export const OFFER_COMPARISON_ROWS: {
   },
   {
     label: 'Coach IA éducatif (15 msg/jour)',
-    values: { essentiel: '—', transformation: 'Inclus', premium: 'Inclus', club: 'Inclus' },
+    values: { essentiel: 'Inclus', transformation: 'Inclus', premium: 'Inclus', club: 'Inclus' },
   },
   {
     label: 'Rendez-vous individuels & Espace Premium',

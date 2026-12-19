@@ -158,6 +158,14 @@ export async function createOrUpdateUserProfile(
   if (payload.preferredMoment) safeData.preferredMoment = payload.preferredMoment;
   if (payload.pace) safeData.pace = payload.pace;
   if (payload.activityLevel) safeData.activityLevel = payload.activityLevel;
+  if (payload.ageRange) safeData.ageRange = payload.ageRange;
+  if (typeof payload.cookingTimeMin === 'number' && Number.isFinite(payload.cookingTimeMin)) {
+    safeData.cookingTimeMin = Math.min(120, Math.max(5, Math.round(payload.cookingTimeMin)));
+  }
+  if (payload.equipment) safeData.equipment = payload.equipment;
+  if (payload.mainChallenge) safeData.mainChallenge = payload.mainChallenge;
+  if (payload.cuisineStyle) safeData.cuisineStyle = payload.cuisineStyle;
+  if (payload.sleepQuality) safeData.sleepQuality = payload.sleepQuality;
   if (payload.diet) safeData.diet = payload.diet;
   if (cleanAllergies.length > 0 || !isNew) safeData.allergies = cleanAllergies;
   if (payload.reminderTime) safeData.reminderTime = payload.reminderTime;

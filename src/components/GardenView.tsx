@@ -15,11 +15,13 @@ import {
   Wind,
   X,
 } from 'lucide-react';
+import type { User } from 'firebase/auth';
 import {
   AmbientSoundType,
   DailyCheckin,
   FoodLogEntry,
   ProgramBundle,
+  Recipe,
   TabId,
   UserProfile,
   WorkoutLog,
@@ -27,15 +29,21 @@ import {
 import { ambientAudio } from '../lib/ambientAudio';
 import { triggerHaptic } from '../lib/haptics';
 import { ClientProgressDashboard } from './ClientProgressDashboard';
+import { PersonalizedRecommendationsCard } from './PersonalizedRecommendationsCard';
 
 interface GardenViewProps {
+  user?: User;
   profile: UserProfile;
   todayCheckin: DailyCheckin;
   recentCheckins: DailyCheckin[];
   foodLogs?: FoodLogEntry[];
   workoutLogs?: WorkoutLog[];
+  recipes?: Recipe[];
   programBundle: ProgramBundle;
   onNavigate: (tab: TabId) => void;
+  onOpenRecipe?: (recipe: Recipe) => void;
+  onReplayOnboarding?: () => void;
+  onOpenCoach?: () => void;
   onOpenReminderSettings?: () => void;
   onOpenMealScanner?: () => void;
   onToggleSound: (enabled: boolean, type: AmbientSoundType) => void;
@@ -124,13 +132,18 @@ const PILLAR_META: Record<
 };
 
 export const GardenView: React.FC<GardenViewProps> = ({
+  user,
   profile,
   todayCheckin,
   recentCheckins,
   foodLogs = [],
   workoutLogs = [],
+  recipes = [],
   programBundle,
   onNavigate,
+  onOpenRecipe,
+  onReplayOnboarding,
+  onOpenCoach,
   onOpenReminderSettings,
   onOpenMealScanner,
   onToggleSound,
@@ -721,6 +734,21 @@ export const GardenView: React.FC<GardenViewProps> = ({
           );
         })}
       </section>
+
+      {/* AI Personalized Recommendations based on Onboarding Profile */}
+      {user && (
+        <PersonalizedRecommendationsCard
+          user={user}
+          profile={profile}
+          programBundle={programBundle}
+          recipes={recipes}
+          foodLogs={foodLogs}
+          onNavigate={onNavigate}
+          onOpenRecipe={onOpenRecipe}
+          onReplayOnboarding={onReplayOnboarding}
+          onOpenCoach={onOpenCoach}
+        />
+      )}
 
       {/* Client Progress Dashboard (Visual summary & counters for habits & meals) */}
       <ClientProgressDashboard

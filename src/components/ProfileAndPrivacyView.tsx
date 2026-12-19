@@ -386,9 +386,9 @@ export const ProfileAndPrivacyView: React.FC<ProfileAndPrivacyViewProps> = ({
             <div className="h-11 w-11 rounded-2xl bg-[#E4F0E4] dark:bg-[#1B6849]/35 text-[#E8774E] flex items-center justify-center mx-auto">
               <Lock className="w-5 h-5" />
             </div>
-            <h2 className="text-xl font-semibold">Coach Shapelift inclus dès l’offre Transformation</h2>
+            <h2 className="text-xl font-semibold">Coach Shapelift réservé aux membres</h2>
             <p className="text-sm text-[#07452C]/75 dark:text-[#E4F0E4]/80 max-w-md mx-auto leading-relaxed">
-              Ton offre actuelle ({permissions.tierLabel}) n’inclut pas l’assistant IA éducatif. Passe à Transformation, Premium ou Shapelift Club pour poser jusqu’à 15 questions par jour sur tes habitudes, recettes et repas.
+              Active un accès SHAPELIFT pour échanger chaque jour avec le Coach IA éducatif personnalisé selon ton profil.
             </p>
             {onVisitPublicSite && (
               <button
@@ -407,6 +407,7 @@ export const ProfileAndPrivacyView: React.FC<ProfileAndPrivacyViewProps> = ({
             programBundle={programBundle}
             recipes={recipes}
             foodLogs={foodLogs}
+            onReplayOnboarding={onReplayOnboarding}
           />
         )
       ) : (

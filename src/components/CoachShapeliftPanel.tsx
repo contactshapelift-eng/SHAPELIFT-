@@ -1,10 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
   Mic,
   MicOff,
   Send,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Volume2,
   VolumeX,
@@ -16,6 +17,12 @@ import {
   syncCoachUsageToday,
 } from '../lib/firestoreService';
 import { summarizeRecentMealsForCoach } from '../lib/mealAnalysis';
+import {
+  CHALLENGE_LABELS,
+  CUISINE_STYLE_LABELS,
+  buildCoachProfilePayload,
+  formatProfileSummaryCue,
+} from '../lib/recommendations';
 import { triggerHaptic } from '../lib/haptics';
 
 interface CoachShapeliftPanelProps {
@@ -24,6 +31,7 @@ interface CoachShapeliftPanelProps {
   programBundle: ProgramBundle;
   recipes: Recipe[];
   foodLogs?: FoodLogEntry[];
+  onReplayOnboarding?: () => void;
 }
 
 interface SpeechRecognitionInstance {
@@ -38,12 +46,65 @@ interface SpeechRecognitionInstance {
   onend: (() => void) | null;
 }
 
-const SUGGESTED_PROMPTS = [
-  'Quelle recette rapide de l’appli me conseilles-tu ce soir ?',
-  'Comment organiser mes repas de la semaine sans stress ?',
-  'J’ai eu une grosse journée, comment rester motivée avec douceur ?',
-  'Comment fonctionne mon programme au quotidien ?',
-];
+function buildPersonalizedPrompts(profile: UserProfile, hasFoodLogs: boolean): string[] {
+  const prompts: string[] = [];
+  if (hasFoodLogs) {
+    prompts.push('Que penses-tu de mes derniers repas notés ?');
+  }
+  const cookMin = profile.cookingTimeMin;
+  if (profile.cuisineStyle === 'africaine') {
+    prompts.push(
+      cookMin
+        ? `Une idée de recette africaine en moins de ${cookMin} min pour ce soir ?`
+        : 'Quelle recette d’inspiration africaine de l’appli me conseilles-tu ?'
+    );
+  } else if (profile.cuisineStyle === 'economique') {
+    prompts.push('Propose-moi un repas simple et économique avec les recettes de l’appli.');
+  } else if (cookMin) {
+    prompts.push(`Quelle recette de l’appli en ${cookMin} min max me conseilles-tu ce soir ?`);
+  } else {
+    prompts.push('Quelle recette rapide de l’appli me conseilles-tu ce soir ?');
+  }
+
+  if (profile.mainChallenge === 'grignotage') {
+    prompts.push('Comment gérer mes envies de grignoter en fin de journée avec douceur ?');
+  } else if (profile.mainChallenge === 'temps') {
+    prompts.push('Comment garder ma routine les jours où je manque vraiment de temps ?');
+  } else if (profile.mainChallenge === 'organisation') {
+    prompts.push('Comment organiser mes repas de la semaine sans stress ?');
+  } else if (profile.mainChallenge === 'energie') {
+    prompts.push('Quels petits gestes simples pour retrouver un peu d’énergie aujourd’hui ?');
+  } else if (profile.mainChallenge === 'reprise') {
+    prompts.push('Par quoi commencer tout doucement pour reprendre confiance ?');
+  } else {
+    prompts.push('Comment rester régulière sans me mettre la pression ?');
+  }
+
+  if (profile.equipment && profile.equipment !== 'aucun') {
+    prompts.push('Quelle séance adaptée à mon matériel et mon niveau me conseilles-tu ?');
+  } else {
+    prompts.push('Une séance courte sans matériel adaptée à mon rythme aujourd’hui ?');
+  }
+
+  return prompts.slice(0, 4);
+}
+
+function buildWelcomeText(profile: UserProfile): string {
+  const details: string[] = [];
+  if (profile.mainChallenge && CHALLENGE_LABELS[profile.mainChallenge]) {
+    details.push(`ton défi (${CHALLENGE_LABELS[profile.mainChallenge].toLowerCase()})`);
+  }
+  if (profile.cuisineStyle && CUISINE_STYLE_LABELS[profile.cuisineStyle]) {
+    details.push(`ta cuisine (${CUISINE_STYLE_LABELS[profile.cuisineStyle].toLowerCase()})`);
+  }
+  if (typeof profile.cookingTimeMin === 'number') {
+    details.push(`tes ~${profile.cookingTimeMin} min en cuisine`);
+  }
+  if (details.length > 0) {
+    return `Bonjour ${profile.displayName} ! Je suis ton Coach Shapelift IA. J’ai bien pris en compte ton profil — ${details.join(', ')} — pour t’aider avec tes repas, tes habitudes et ton rythme.`;
+  }
+  return `Bonjour ${profile.displayName} ! Je suis ton Coach Shapelift IA. Je suis là pour t’aider avec tes habitudes, les recettes de l’application, l’organisation de tes repas et ta motivation, toujours à ton rythme.`;
+}
 
 export const CoachShapeliftPanel: React.FC<CoachShapeliftPanelProps> = ({
   user,
@@ -51,15 +112,21 @@ export const CoachShapeliftPanel: React.FC<CoachShapeliftPanelProps> = ({
   programBundle,
   recipes,
   foodLogs = [],
+  onReplayOnboarding,
 }) => {
   const [messages, setMessages] = useState<CoachMessage[]>([
     {
       id: 'welcome',
       role: 'assistant',
-      text: `Bonjour ${profile.displayName} ! Je suis ton Coach Shapelift. Je suis là pour t’aider avec tes habitudes, les recettes de l’application, l’organisation de tes repas et ta motivation, toujours à ton rythme.`,
+      text: buildWelcomeText(profile),
       createdAt: new Date().toISOString(),
     },
   ]);
+  const profileCue = useMemo(() => formatProfileSummaryCue(profile), [profile]);
+  const suggestedPrompts = useMemo(
+    () => buildPersonalizedPrompts(profile, foodLogs.length > 0),
+    [profile, foodLogs.length]
+  );
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -171,8 +238,8 @@ export const CoachShapeliftPanel: React.FC<CoachShapeliftPanelProps> = ({
       createdAt: new Date().toISOString(),
     };
 
-    const nextHistory = [...messages, userMsg];
-    setMessages(nextHistory);
+    const priorHistory = messages.slice(-6).map((m) => ({ role: m.role, text: m.text }));
+    setMessages((prev) => [...prev, userMsg]);
     setInput('');
     setSending(true);
 
@@ -186,13 +253,14 @@ export const CoachShapeliftPanel: React.FC<CoachShapeliftPanelProps> = ({
         },
         body: JSON.stringify({
           message: trimmed,
-          history: nextHistory.slice(-6).map((m) => ({ role: m.role, text: m.text })),
+          history: priorHistory,
           context: {
             programTitle: programBundle.title,
             diet: profile.diet || 'tout',
             gentleMode: profile.gentleMode,
             recipeTitles: recipes.slice(0, 40).map((r) => r.title),
             recentMealsSummary: summarizeRecentMealsForCoach(foodLogs) || undefined,
+            profile: buildCoachProfilePayload(profile, programBundle.title),
           },
         }),
       });
@@ -294,11 +362,29 @@ export const CoachShapeliftPanel: React.FC<CoachShapeliftPanelProps> = ({
         </div>
 
         <div className="rounded-2xl bg-[#E4F0E4]/60 dark:bg-[#061810]/70 p-3 text-xs text-[#07452C]/80 dark:text-[#E4F0E4]/80 flex items-start gap-2 leading-relaxed">
-          <ShieldCheck className="w-4 h-4 text-[#1B6849] dark:text-[#E8774E] shrink-0 mt-0.5" />
+          <ShieldCheck className="w-4 h-4 text-[#1B6849] dark:text-[#5ECE98] shrink-0 mt-0.5" />
           <span>
-            Le Coach ne donne aucun avis médical, ne calcule pas de calories et ne prescrit aucun régime. Pour toute question de santé, grossesse ou trouble alimentaire, consulte un professionnel de santé.
+            IA intégrée · Le Coach ne donne aucun avis médical, ne calcule pas de calories et ne prescrit aucun régime. Pour toute question de santé, grossesse ou trouble alimentaire, consulte un professionnel de santé.
           </span>
         </div>
+
+        {(profileCue || onReplayOnboarding) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#07452C]/70 dark:text-[#D6E8DE]/80">
+            <span className="line-clamp-1">
+              {profileCue ? `Personnalisé selon ton profil : ${profileCue}` : 'Personnalisé selon ton profil d’onboarding'}
+            </span>
+            {onReplayOnboarding && (
+              <button
+                type="button"
+                onClick={onReplayOnboarding}
+                className="font-semibold text-[#1B6849] dark:text-[#5ECE98] hover:underline inline-flex items-center gap-1 shrink-0"
+              >
+                <SlidersHorizontal className="w-3 h-3" />
+                <span>Modifier mon profil</span>
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Optional Voice Conversation Toggle (OFF by default) + Immediate Mic Mute */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -373,10 +459,7 @@ export const CoachShapeliftPanel: React.FC<CoachShapeliftPanelProps> = ({
 
         {/* Quick Topic Prompts */}
         <div className="flex gap-2 overflow-x-auto pb-1">
-          {(foodLogs.length > 0
-            ? ['Que penses-tu de mes derniers repas notés ?', ...SUGGESTED_PROMPTS]
-            : SUGGESTED_PROMPTS
-          ).map((prompt) => (
+          {suggestedPrompts.map((prompt) => (
             <button
               key={prompt}
               type="button"

@@ -26,6 +26,17 @@ export type PreferredMoment = 'matin' | 'midi' | 'soir';
 export type PaceOption = 'doux' | 'regulier' | 'dynamique';
 export type ActivityLevel = 'debutante' | 'moderee' | 'active';
 export type DietOption = 'tout' | 'vegetarien';
+export type AgeRangeOption = '18-24' | '25-34' | '35-44' | '45-54' | '55+';
+export type EquipmentOption = 'aucun' | 'tapis' | 'elastiques' | 'halteres';
+export type MainChallengeOption =
+  | 'temps'
+  | 'grignotage'
+  | 'motivation'
+  | 'organisation'
+  | 'energie'
+  | 'reprise';
+export type CuisineStyleOption = 'mixte' | 'africaine' | 'europeenne' | 'economique';
+export type SleepQualityOption = 'court' | 'variable' | 'bon';
 export type GentleModeReason = 'none' | 'postpartum' | 'eating_disorder_history' | 'preference';
 export type ThemePreference = 'light' | 'dark' | 'auto';
 export type AmbientSoundType = 'rain' | 'wind' | 'birds';
@@ -40,6 +51,22 @@ export type TabId =
   | 'premium'
   | 'moi';
 
+export interface RecommendedRecipePick {
+  id: string;
+  reason: string;
+}
+
+export interface PersonalizedRecommendations {
+  greeting: string;
+  focusHeadline: string;
+  nutritionTip: string;
+  movementTip: string;
+  habitTip: string;
+  recommendedRecipes: RecommendedRecipePick[];
+  recommendedWorkoutId: string | null;
+  generatedAt: string;
+}
+
 export interface UserProfile {
   uid: string;
   email: string;
@@ -51,9 +78,12 @@ export interface UserProfile {
   timezone?: string;
   marketingConsent?: boolean;
   termsAccepted?: boolean;
-  ageRange?: string;
+  ageRange?: AgeRangeOption;
   cookingTimeMin?: number;
-  equipment?: string;
+  equipment?: EquipmentOption;
+  mainChallenge?: MainChallengeOption;
+  cuisineStyle?: CuisineStyleOption;
+  sleepQuality?: SleepQualityOption;
   role?: UserRole;
   planTier?: PlanTier;
   programId?: ProgramId;

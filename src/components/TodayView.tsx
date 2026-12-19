@@ -21,6 +21,7 @@ import { THREE_PHASES, TWELVE_WEEKS_PROGRAM } from '../data/saasCatalog';
 import { WORKOUT_CIRCUITS } from '../data/workoutsData';
 import { getIsoWeekKey } from '../lib/firestoreService';
 import { triggerHaptic } from '../lib/haptics';
+import { CHALLENGE_LABELS, EQUIPMENT_LABELS, MOMENT_LABELS } from '../lib/recommendations';
 import { BreathingModal } from './BreathingModal';
 
 interface TodayViewProps {
@@ -179,6 +180,18 @@ export const TodayView: React.FC<TodayViewProps> = ({
           <h1 className="mt-0.5 text-2xl sm:text-3xl font-semibold tracking-tight">
             Aujourd’hui
           </h1>
+          {(profile.preferredMoment || profile.equipment || profile.cookingTimeMin || profile.mainChallenge) && (
+            <p className="mt-1 text-xs text-[#07452C]/65 dark:text-[#D6E8DE]/75">
+              {[
+                profile.preferredMoment ? MOMENT_LABELS[profile.preferredMoment] : null,
+                profile.equipment ? EQUIPMENT_LABELS[profile.equipment] : null,
+                typeof profile.cookingTimeMin === 'number' ? `cuisine ~${profile.cookingTimeMin} min` : null,
+                profile.mainChallenge ? `cap : ${CHALLENGE_LABELS[profile.mainChallenge].toLowerCase()}` : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">

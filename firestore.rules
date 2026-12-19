@@ -62,6 +62,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'uid', 'email', 'displayName', 'adultConfirmed', 'healthNoticeAccepted',
           'onboardingCompleted', 'programId', 'goal', 'preferredMoment', 'pace', 'activityLevel',
+          'ageRange', 'cookingTimeMin', 'equipment', 'mainChallenge', 'cuisineStyle', 'sleepQuality',
           'diet', 'allergies', 'reminderTime', 'reminderChannel', 'reminderTone', 'timezone', 'dataConsentAccepted', 'remindersConsentAccepted',
           'gentleMode', 'gentleModeReason', 'theme', 'soundAmbientEnabled', 'soundAmbientType',
           'restDaysUsedWeeks', 'weeklyHabitsDone', 'country', 'marketingConsent', 'termsAccepted',
@@ -79,6 +80,12 @@ service cloud.firestore {
         && (!('preferredMoment' in data) || data.preferredMoment in ['matin', 'midi', 'soir'])
         && (!('pace' in data) || data.pace in ['doux', 'regulier', 'dynamique'])
         && (!('activityLevel' in data) || data.activityLevel in ['debutante', 'moderee', 'active'])
+        && (!('ageRange' in data) || data.ageRange in ['18-24', '25-34', '35-44', '45-54', '55+'])
+        && (!('cookingTimeMin' in data) || (data.cookingTimeMin is int && data.cookingTimeMin >= 5 && data.cookingTimeMin <= 120))
+        && (!('equipment' in data) || data.equipment in ['aucun', 'tapis', 'elastiques', 'halteres'])
+        && (!('mainChallenge' in data) || data.mainChallenge in ['temps', 'grignotage', 'motivation', 'organisation', 'energie', 'reprise'])
+        && (!('cuisineStyle' in data) || data.cuisineStyle in ['mixte', 'africaine', 'europeenne', 'economique'])
+        && (!('sleepQuality' in data) || data.sleepQuality in ['court', 'variable', 'bon'])
         && (!('diet' in data) || data.diet in ['tout', 'vegetarien'])
         && (!('allergies' in data) || (data.allergies is list && data.allergies.size() <= 12 && (data.allergies.size() == 0 || (data.allergies[0] is string && data.allergies[0].size() <= 40))))
         && (!('reminderTime' in data) || (data.reminderTime is string && data.reminderTime.size() <= 5 && data.reminderTime.matches('^([01]?[0-9]|2[0-3]):[0-5][0-9]$')))
@@ -382,6 +389,7 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'displayName', 'adultConfirmed', 'healthNoticeAccepted', 'onboardingCompleted',
           'programId', 'goal', 'preferredMoment', 'pace', 'activityLevel', 'diet', 'allergies',
+          'ageRange', 'cookingTimeMin', 'equipment', 'mainChallenge', 'cuisineStyle', 'sleepQuality',
           'reminderTime', 'reminderChannel', 'reminderTone', 'timezone', 'dataConsentAccepted', 'remindersConsentAccepted',
           'gentleMode', 'gentleModeReason', 'theme', 'soundAmbientEnabled', 'soundAmbientType',
           'restDaysUsedWeeks', 'weeklyHabitsDone', 'country', 'marketingConsent', 'termsAccepted',
