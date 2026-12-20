@@ -1358,6 +1358,81 @@ export async function adminSaveOffer(offer: OfferPlan): Promise<void> {
   await setDoc(doc(db, 'offers_config', offer.id), payload);
 }
 
+export async function fetchMarketingConfig(): Promise<import('../types/app').MarketingPixelConfig> {
+  const { DEFAULT_MARKETING_CONFIG, resolveSafeEbookCheckoutUrl } = await import('./pixels');
+  try {
+    const snap = await getDoc(doc(db, 'marketing_config', 'pixels'));
+    if (!snap.exists()) return DEFAULT_MARKETING_CONFIG;
+    const d = snap.data() as Record<string, unknown>;
+    return {
+      metaPixelId: typeof d.metaPixelId === 'string' ? d.metaPixelId : '',
+      tiktokPixelId: typeof d.tiktokPixelId === 'string' ? d.tiktokPixelId : '',
+      ga4MeasurementId: typeof d.ga4MeasurementId === 'string' ? d.ga4MeasurementId : '',
+      gtmContainerId: typeof d.gtmContainerId === 'string' ? d.gtmContainerId : '',
+      snapchatPixelId: typeof d.snapchatPixelId === 'string' ? d.snapchatPixelId : '',
+      pinterestTagId: typeof d.pinterestTagId === 'string' ? d.pinterestTagId : '',
+      ebookCheckoutUrl: resolveSafeEbookCheckoutUrl(
+        typeof d.ebookCheckoutUrl === 'string' ? d.ebookCheckoutUrl : undefined
+      ),
+      ebookPriceEur:
+        typeof d.ebookPriceEur === 'number' && Number.isFinite(d.ebookPriceEur) && d.ebookPriceEur > 0
+          ? d.ebookPriceEur
+          : 7,
+      ebookPriceXof:
+        typeof d.ebookPriceXof === 'number' && Number.isFinite(d.ebookPriceXof) && d.ebookPriceXof > 0
+          ? Math.round(d.ebookPriceXof)
+          : 4600,
+      enabled: Boolean(d.enabled),
+      respectCookieConsent: d.respectCookieConsent !== false,
+    };
+  } catch {
+    return DEFAULT_MARKETING_CONFIG;
+  }
+}
+
+export async function adminSaveMarketingConfig(
+  cfg: import('../types/app').MarketingPixelConfig
+): Promise<void> {
+  const {
+    isValidMetaPixelId,
+    isValidTikTokPixelId,
+    isValidGa4Id,
+    isValidGtmId,
+    isValidSnapPixelId,
+    isValidPinterestTagId,
+    resolveSafeEbookCheckoutUrl,
+  } = await import('./pixels');
+
+  const payload: Record<string, unknown> = {
+    enabled: Boolean(cfg.enabled),
+    respectCookieConsent: Boolean(cfg.respectCookieConsent),
+    ebookCheckoutUrl: resolveSafeEbookCheckoutUrl(cfg.ebookCheckoutUrl),
+    ebookPriceEur: Math.max(0, Math.min(10000, Number(cfg.ebookPriceEur) || 7)),
+    ebookPriceXof: Math.max(0, Math.min(10000000, Math.round(Number(cfg.ebookPriceXof) || 4600))),
+    updatedAt: serverTimestamp(),
+  };
+
+  const meta = (cfg.metaPixelId || '').trim();
+  if (meta && isValidMetaPixelId(meta)) payload.metaPixelId = meta;
+
+  const tiktok = (cfg.tiktokPixelId || '').trim().toUpperCase();
+  if (tiktok && isValidTikTokPixelId(tiktok)) payload.tiktokPixelId = tiktok;
+
+  const ga4 = (cfg.ga4MeasurementId || '').trim().toUpperCase();
+  if (ga4 && isValidGa4Id(ga4)) payload.ga4MeasurementId = ga4;
+
+  const gtm = (cfg.gtmContainerId || '').trim().toUpperCase();
+  if (gtm && isValidGtmId(gtm)) payload.gtmContainerId = gtm;
+
+  const snap = (cfg.snapchatPixelId || '').trim();
+  if (snap && isValidSnapPixelId(snap)) payload.snapchatPixelId = snap;
+
+  const pin = (cfg.pinterestTagId || '').trim();
+  if (pin && isValidPinterestTagId(pin)) payload.pinterestTagId = pin;
+
+  await setDoc(doc(db, 'marketing_config', 'pixels'), payload);
+}
+
 export async function adminListCoupons(): Promise<CouponRecord[]> {
   try {
     const snap = await getDocs(collection(db, 'coupons'));

@@ -24,6 +24,7 @@ import {
   fetchFavoriteRecipes,
   fetchFoodLogs,
   fetchJournalEntries,
+  fetchMarketingConfig,
   fetchMealPlanWeek,
   fetchMergedRecipesOnce,
   fetchProgramBundleOnce,
@@ -70,6 +71,7 @@ import {
   FoodLogEntry,
   JournalEntry,
   LegalDocId,
+  MarketingPixelConfig,
   MealPlanWeek,
   OfferPlan,
   ProgramBundle,
@@ -103,10 +105,22 @@ import { PrivacyModal } from './components/PrivacyModal';
 import { LegalModal } from './components/LegalModal';
 import { OfflineBanner } from './components/OfflineBanner';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { CookieConsentBar } from './components/CookieConsentBar';
 import { triggerHaptic } from './lib/haptics';
+import {
+  CookieConsentState,
+  DEFAULT_MARKETING_CONFIG,
+  hasAnyConfiguredPixel,
+  readCookieConsent,
+  saveCookieConsent,
+  syncMarketingPixels,
+  trackPixelEvent,
+  trackPixelPageView,
+} from './lib/pixels';
 
 const PUBLIC_PAGE_PATHS: Record<PublicPageId, string> = {
   accueil: '/',
+  ebook: '/ebook',
   methode: '/methode',
   programmes: '/programmes',
   application: '/application',
@@ -116,6 +130,7 @@ const PUBLIC_PAGE_PATHS: Record<PublicPageId, string> = {
 
 const PUBLIC_PAGE_TITLES: Record<PublicPageId, string> = {
   accueil: 'SHAPELIFT — Retrouvez votre silhouette, votre énergie et votre confiance',
+  ebook: 'SHAPELIFT — Objectif Forme 30 Jours (Guide pratique 7 €)',
   methode: 'La Méthode en 8 piliers — SHAPELIFT',
   programmes: 'Programmes & Offres — SHAPELIFT',
   application: 'L’Application SHAPELIFT — Mon Jardin',
@@ -152,6 +167,9 @@ function parsePathname(pathname: string): {
   if (clean === '/inscription') {
     return { publicPage: 'accueil', isAuth: true, authAction: 'signup', isAdminPath: false };
   }
+  if (clean === '/objectif-forme-30' || clean === '/ebook') {
+    return { publicPage: 'ebook', isAuth: false, authAction: 'signin', isAdminPath: false };
+  }
   const matched = (Object.keys(PUBLIC_PAGE_PATHS) as PublicPageId[]).find(
     (key) => PUBLIC_PAGE_PATHS[key] === clean
   );
@@ -186,6 +204,10 @@ function MainApp() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [entitlements, setEntitlements] = useState<Entitlement[]>([]);
   const [offers, setOffers] = useState<OfferPlan[]>(DEFAULT_OFFERS);
+  const [marketingConfig, setMarketingConfig] = useState<MarketingPixelConfig>(
+    DEFAULT_MARKETING_CONFIG
+  );
+  const [cookieConsent, setCookieConsent] = useState<CookieConsentState>(() => readCookieConsent());
   const [programBundle, setProgramBundle] = useState<ProgramBundle>(
     DEMO_PROGRAMS['objectif-forme-30']
   );
@@ -233,7 +255,7 @@ function MainApp() {
     [entitlements, isAdmin, profile?.role]
   );
 
-  // Load public catalog offers once on mount
+  // Load public catalog offers and marketing pixel config once on mount
   useEffect(() => {
     let active = true;
     void fetchPublicOffers()
@@ -243,10 +265,59 @@ function MainApp() {
       .catch(() => {
         // Keep DEFAULT_OFFERS fallback
       });
+    void fetchMarketingConfig()
+      .then((cfg) => {
+        if (active) setMarketingConfig(cfg);
+      })
+      .catch(() => {
+        // Keep DEFAULT_MARKETING_CONFIG fallback
+      });
     return () => {
       active = false;
     };
   }, []);
+
+  // Sync tracking pixels & PageView on public route changes
+  useEffect(() => {
+    if (!marketingConfig.enabled) return;
+    syncMarketingPixels(marketingConfig, cookieConsent);
+    if (!user || showPublicWhileSignedIn) {
+      const path = showAuth ? window.location.pathname : PUBLIC_PAGE_PATHS[publicPage];
+      const title = showAuth
+        ? authInitialAction === 'signup'
+          ? 'Inscription — SHAPELIFT'
+          : 'Connexion — SHAPELIFT'
+        : PUBLIC_PAGE_TITLES[publicPage];
+      trackPixelPageView(marketingConfig, cookieConsent, path, title);
+    }
+  }, [marketingConfig, cookieConsent, publicPage, showAuth, authInitialAction, user, showPublicWhileSignedIn]);
+
+  const handleTrackPixelEvent = useCallback(
+    (
+      eventName: 'ViewContent' | 'InitiateCheckout' | 'Lead' | 'CompleteRegistration',
+      params?: { contentName?: string; value?: number; currency?: string }
+    ) => {
+      trackPixelEvent(marketingConfig, cookieConsent, eventName, params);
+    },
+    [marketingConfig, cookieConsent]
+  );
+
+  const handleAcceptCookies = useCallback(() => {
+    saveCookieConsent('accepted');
+    setCookieConsent('accepted');
+  }, []);
+
+  const handleDeclineCookies = useCallback(() => {
+    saveCookieConsent('declined');
+    setCookieConsent('declined');
+  }, []);
+
+  const showCookieBanner =
+    (!user || showPublicWhileSignedIn) &&
+    marketingConfig.enabled &&
+    marketingConfig.respectCookieConsent &&
+    hasAnyConfiguredPixel(marketingConfig) &&
+    cookieConsent === null;
 
   const handleCurrencyChange = useCallback((next: CurrencyCode) => {
     setCurrency(next);
@@ -1008,10 +1079,19 @@ function MainApp() {
             activePage={publicPage}
             offers={offers}
             currency={currency}
+            marketingConfig={marketingConfig}
             onCurrencyChange={handleCurrencyChange}
             onNavigatePage={navigatePublicPage}
             onOpenAuth={openAuthView}
             onOpenLegal={openLegalModal}
+            onTrackEvent={handleTrackPixelEvent}
+          />
+        )}
+        {showCookieBanner && (
+          <CookieConsentBar
+            onAccept={handleAcceptCookies}
+            onDecline={handleDeclineCookies}
+            onOpenPolicy={() => openLegalModal('cookies')}
           />
         )}
         <LegalModal
@@ -1032,13 +1112,22 @@ function MainApp() {
           activePage={publicPage}
           offers={offers}
           currency={currency}
+          marketingConfig={marketingConfig}
           onCurrencyChange={handleCurrencyChange}
           onNavigatePage={navigatePublicPage}
           onOpenAuth={() => enterAppFromPublic()}
           onOpenLegal={openLegalModal}
+          onTrackEvent={handleTrackPixelEvent}
           isSignedIn
           onEnterApp={enterAppFromPublic}
         />
+        {showCookieBanner && (
+          <CookieConsentBar
+            onAccept={handleAcceptCookies}
+            onDecline={handleDeclineCookies}
+            onOpenPolicy={() => openLegalModal('cookies')}
+          />
+        )}
         <LegalModal
           open={legalModal.open}
           initialDoc={legalModal.doc}
@@ -1583,6 +1672,7 @@ function MainApp() {
         onRefreshEntitlements={refreshEntitlements}
         onContentChanged={handleContentChanged}
         onOffersChanged={handleOffersChanged}
+        onMarketingConfigChanged={setMarketingConfig}
       />
       <LegalModal
         open={legalModal.open}

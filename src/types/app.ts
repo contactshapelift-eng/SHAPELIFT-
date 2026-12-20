@@ -10,7 +10,7 @@ export type UserRole =
   | 'support'
   | 'client';
 export type CurrencyCode = 'EUR' | 'XOF';
-export type PublicPageId = 'accueil' | 'methode' | 'programmes' | 'application' | 'blog' | 'communaute';
+export type PublicPageId = 'accueil' | 'ebook' | 'methode' | 'programmes' | 'application' | 'blog' | 'communaute';
 export type LegalDocId =
   | 'mentions'
   | 'cgv'
@@ -428,6 +428,21 @@ export interface OfferPlan {
   whopPlanId?: string;
   whopCheckoutUrl?: string;
   saspayPaymentUrl?: string;
+  updatedAt?: unknown;
+}
+
+export interface MarketingPixelConfig {
+  metaPixelId?: string;
+  tiktokPixelId?: string;
+  ga4MeasurementId?: string;
+  gtmContainerId?: string;
+  snapchatPixelId?: string;
+  pinterestTagId?: string;
+  ebookCheckoutUrl?: string;
+  ebookPriceEur?: number;
+  ebookPriceXof?: number;
+  enabled: boolean;
+  respectCookieConsent: boolean;
   updatedAt?: unknown;
 }
 

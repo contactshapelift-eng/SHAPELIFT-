@@ -704,6 +704,34 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Public Marketing Pixels & Ebook Checkout Configuration (Public get for 'pixels', admin write)
+    match /marketing_config/{configId} {
+      allow get: if configId == 'pixels';
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && configId == 'pixels'
+        && incoming().keys().hasAll(['enabled', 'respectCookieConsent', 'ebookCheckoutUrl', 'ebookPriceEur', 'ebookPriceXof', 'updatedAt'])
+        && incoming().keys().hasOnly([
+          'enabled', 'respectCookieConsent', 'ebookCheckoutUrl', 'ebookPriceEur', 'ebookPriceXof',
+          'metaPixelId', 'tiktokPixelId', 'ga4MeasurementId', 'gtmContainerId', 'snapchatPixelId', 'pinterestTagId',
+          'updatedAt'
+        ])
+        && incoming().enabled is bool
+        && incoming().respectCookieConsent is bool
+        && incoming().ebookPriceEur is number && incoming().ebookPriceEur >= 0 && incoming().ebookPriceEur <= 10000
+        && incoming().ebookPriceXof is number && incoming().ebookPriceXof >= 0 && incoming().ebookPriceXof <= 10000000
+        && incoming().ebookCheckoutUrl is string && incoming().ebookCheckoutUrl.size() <= 350
+        && incoming().ebookCheckoutUrl.matches('^https://([a-zA-Z0-9\\-]+\\.)?(mychariow\\.shop|chariow\\.shop|saspay\\.me|whop\\.com)/[^\\s]+$')
+        && (!('metaPixelId' in incoming()) || (incoming().metaPixelId is string && incoming().metaPixelId.matches('^\\d{5,20}$')))
+        && (!('tiktokPixelId' in incoming()) || (incoming().tiktokPixelId is string && incoming().tiktokPixelId.matches('^[A-Z0-9]{10,30}$')))
+        && (!('ga4MeasurementId' in incoming()) || (incoming().ga4MeasurementId is string && incoming().ga4MeasurementId.matches('^G-[A-Z0-9]{6,15}$')))
+        && (!('gtmContainerId' in incoming()) || (incoming().gtmContainerId is string && incoming().gtmContainerId.matches('^GTM-[A-Z0-9]{4,12}$')))
+        && (!('snapchatPixelId' in incoming()) || (incoming().snapchatPixelId is string && incoming().snapchatPixelId.matches('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')))
+        && (!('pinterestTagId' in incoming()) || (incoming().pinterestTagId is string && incoming().pinterestTagId.matches('^\\d{8,20}$')))
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
     // Promotional Coupons (Get by signed-in, list/write by admin only)
     match /coupons/{code} {
       allow get: if isValidId(code) && isSignedIn();

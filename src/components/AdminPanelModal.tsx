@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { User } from 'firebase/auth';
 import { Timestamp } from 'firebase/firestore';
 import {
+  Activity,
   ArrowLeft,
   BarChart3,
   Bell,
@@ -51,6 +52,7 @@ import {
 } from '../types/app';
 import { AdminContentManager } from './AdminContentManager';
 import { AdminRemindersTab } from './AdminRemindersTab';
+import { AdminPixelsTab } from './AdminPixelsTab';
 import {
   AdminAppointmentsTab,
   AdminModerationTab,
@@ -65,6 +67,7 @@ interface AdminPanelModalProps {
   onRefreshEntitlements: () => Promise<void>;
   onContentChanged?: () => Promise<void>;
   onOffersChanged?: () => Promise<void>;
+  onMarketingConfigChanged?: (next: import('../types/app').MarketingPixelConfig) => void;
 }
 
 type AdminTabId =
@@ -73,6 +76,7 @@ type AdminTabId =
   | 'members'
   | 'content'
   | 'offers'
+  | 'pixels'
   | 'reminders'
   | 'moderation'
   | 'appointments';
@@ -122,6 +126,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   onRefreshEntitlements,
   onContentChanged = async () => {},
   onOffersChanged,
+  onMarketingConfigChanged,
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTabId>('stats');
   const [busy, setBusy] = useState(false);
@@ -445,6 +450,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               ['members', `Membres (${members.length})`, Users],
               ['content', 'Contenus & JSON', BookOpen],
               ['offers', 'Offres & Paiements', Tag],
+              ['pixels', 'Pixels & Ebook', Activity],
               ['reminders', 'Rappels', Bell],
               ['moderation', 'Modération', Flag],
               ['appointments', 'Premium RDV', Calendar],
@@ -965,9 +971,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           <AdminContentManager recipes={recipes} onContentChanged={onContentChanged} />
         )}
 
-        {/* TAB 5: OFFERS & WHOP */}
+        {/* TAB 5: OFFERS & PAYMENTS */}
         {activeTab === 'offers' && (
           <AdminOffersTab user={user} onOffersChanged={onOffersChanged} />
+        )}
+
+        {/* TAB 5b: MARKETING PIXELS & EBOOK */}
+        {activeTab === 'pixels' && (
+          <AdminPixelsTab onConfigChanged={onMarketingConfigChanged} />
         )}
 
         {/* TAB 6: AUTOMATED REMINDERS */}

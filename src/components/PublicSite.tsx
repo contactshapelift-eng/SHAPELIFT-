@@ -43,24 +43,32 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { useTheme } from './ThemeProvider';
 import { isSafeWhopUrl } from '../lib/whop';
 import { isSafeSaspayUrl } from '../lib/saspay';
+import { DEFAULT_MARKETING_CONFIG } from '../lib/pixels';
+import { EbookSalesPage } from './EbookSalesPage';
+import { MarketingPixelConfig } from '../types/app';
 
 interface PublicSiteProps {
   activePage: PublicPageId;
   offers: OfferPlan[];
   currency: CurrencyCode;
+  marketingConfig?: MarketingPixelConfig;
   onCurrencyChange: (c: CurrencyCode) => void;
   onNavigatePage: (p: PublicPageId) => void;
   onOpenAuth: (action: 'signin' | 'signup', offerName?: string) => void;
   onOpenLegal: (doc: LegalDocId) => void;
+  onTrackEvent?: (
+    eventName: 'ViewContent' | 'InitiateCheckout' | 'Lead',
+    params?: { contentName?: string; value?: number; currency?: string }
+  ) => void;
   isSignedIn?: boolean;
   onEnterApp?: () => void;
 }
 
 const NAV_LINKS: { id: PublicPageId; label: string }[] = [
+  { id: 'ebook', label: 'Ebook 7 €' },
   { id: 'methode', label: 'Méthode' },
   { id: 'programmes', label: 'Programmes' },
   { id: 'application', label: 'Application' },
-  { id: 'communaute', label: 'Communauté' },
   { id: 'blog', label: 'Blog' },
 ];
 
@@ -218,10 +226,12 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
   activePage,
   offers,
   currency,
+  marketingConfig,
   onCurrencyChange,
   onNavigatePage,
   onOpenAuth,
   onOpenLegal,
+  onTrackEvent,
   isSignedIn = false,
   onEnterApp,
 }) => {
@@ -277,6 +287,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
       });
       const data = (await res.json()) as { ok?: boolean; message?: string; error?: string };
       if (res.ok && data.ok) {
+        onTrackEvent?.('Lead', { contentName: 'Newsletter SHAPELIFT', value: 0, currency: 'EUR' });
         setNewsletterStatus({
           ok: true,
           text: data.message || 'Merci ! Ton adresse a bien été enregistrée pour nos prochains conseils.',
@@ -601,6 +612,21 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
       </header>
 
       <main className="flex-1">
+        {/* ================= EBOOK SALES PAGE ================= */}
+        {activePage === 'ebook' && (
+          <EbookSalesPage
+            marketingConfig={marketingConfig || DEFAULT_MARKETING_CONFIG}
+            currency={currency}
+            onCurrencyChange={onCurrencyChange}
+            onNavigatePage={onNavigatePage}
+            onOpenAuth={onOpenAuth}
+            onOpenLegal={onOpenLegal}
+            onTrackEvent={(name, params) => onTrackEvent?.(name, params)}
+            isSignedIn={isSignedIn}
+            onEnterApp={onEnterApp}
+          />
+        )}
+
         {/* ================= ACCUEIL ================= */}
         {activePage === 'accueil' && (
           <div className="space-y-20 sm:space-y-24 pb-20">
@@ -643,16 +669,16 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                     <div className="flex flex-wrap items-center gap-3.5 pt-2">
                       <button
                         type="button"
-                        onClick={() => onNavigatePage('programmes')}
-                        className="min-h-[50px] rounded-full bg-[#5ECE98] text-[#071A12] px-7 py-3.5 text-sm font-semibold inline-flex items-center gap-2 hover:bg-[#70D9A6] transition-colors"
+                        onClick={() => onNavigatePage('ebook')}
+                        className="min-h-[50px] rounded-full bg-[#5ECE98] text-[#071A12] px-7 py-3.5 text-sm font-semibold inline-flex items-center gap-2 hover:bg-[#70D9A6] transition-colors whitespace-nowrap"
                       >
-                        <span>Découvrir le programme</span>
-                        <ArrowRight className="w-4 h-4" />
+                        <span>Voir l’ebook 30 jours · 7 €</span>
+                        <ArrowRight className="w-4 h-4 shrink-0" />
                       </button>
                       <button
                         type="button"
                         onClick={() => onNavigatePage('application')}
-                        className="min-h-[50px] rounded-full border border-white/22 bg-white/[0.03] text-white px-7 py-3.5 text-sm font-medium hover:bg-white/10 transition-colors"
+                        className="min-h-[50px] rounded-full border border-white/22 bg-white/[0.03] text-white px-7 py-3.5 text-sm font-medium hover:bg-white/10 transition-colors whitespace-nowrap"
                       >
                         Découvrir l’application
                       </button>
@@ -1350,6 +1376,11 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
                     </button>
                   </li>
                 ))}
+                <li>
+                  <button type="button" onClick={() => onNavigatePage('communaute')} className="hover:underline">
+                    Communauté
+                  </button>
+                </li>
               </ul>
             </div>
 

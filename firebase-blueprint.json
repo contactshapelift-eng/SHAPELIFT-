@@ -312,6 +312,26 @@
       },
       "required": ["id", "tier", "name", "priceEur", "priceXof", "durationDays", "active", "updatedAt"]
     },
+    "MarketingConfig": {
+      "title": "MarketingConfig",
+      "description": "Publicly readable validated marketing pixel IDs and ebook checkout URL managed strictly by admins.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "respectCookieConsent": { "type": "boolean" },
+        "ebookCheckoutUrl": { "type": "string", "maxLength": 350 },
+        "ebookPriceEur": { "type": "number" },
+        "ebookPriceXof": { "type": "number" },
+        "metaPixelId": { "type": "string", "pattern": "^\\d{5,20}$" },
+        "tiktokPixelId": { "type": "string", "pattern": "^[A-Z0-9]{10,30}$" },
+        "ga4MeasurementId": { "type": "string", "pattern": "^G-[A-Z0-9]{6,15}$" },
+        "gtmContainerId": { "type": "string", "pattern": "^GTM-[A-Z0-9]{4,12}$" },
+        "snapchatPixelId": { "type": "string" },
+        "pinterestTagId": { "type": "string", "pattern": "^\\d{8,20}$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["enabled", "respectCookieConsent", "ebookCheckoutUrl", "ebookPriceEur", "ebookPriceXof", "updatedAt"]
+    },
     "Coupon": {
       "title": "Coupon",
       "description": "Promotional code reference managed by admins.",
@@ -498,6 +518,10 @@
     "/premium_appointments/{apptId}": {
       "schema": { "$ref": "#/entities/Appointment" },
       "description": "Premium individual appointments accessible only to owner client and admins."
+    },
+    "/marketing_config/{configId}": {
+      "schema": { "$ref": "#/entities/MarketingConfig" },
+      "description": "Public marketing pixel IDs and ebook checkout configuration managed strictly by admins."
     }
   }
 }
