@@ -14,7 +14,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { auth } from '../lib/firebase';
-import { claimPendingEmailGrants, redeemAccessCode } from '../lib/firestoreService';
+import { claimPendingEmailGrants, recordPageEvent, redeemAccessCode } from '../lib/firestoreService';
 import {
   WhopPublicConfig,
   createWhopCheckoutSession,
@@ -183,6 +183,7 @@ export const AccessUnlockView: React.FC<AccessUnlockViewProps> = ({
   }, [handleVerifyWhop, handleVerifySaspay]);
 
   const handleStartWhopCheckout = async (offer: OfferPlan) => {
+    void recordPageEvent('checkout_whop_click', 'premium');
     setError(null);
     setStatusMsg(null);
     setCreatingCheckout({ tier: offer.tier, provider: 'whop' });
@@ -203,6 +204,7 @@ export const AccessUnlockView: React.FC<AccessUnlockViewProps> = ({
   };
 
   const handleStartSaspayCheckout = async (offer: OfferPlan) => {
+    void recordPageEvent('checkout_saspay_click', 'premium');
     setError(null);
     setStatusMsg(null);
     setCreatingCheckout({ tier: offer.tier, provider: 'saspay' });
@@ -524,6 +526,7 @@ export const AccessUnlockView: React.FC<AccessUnlockViewProps> = ({
                       href={offer.whopCheckoutUrl}
                       target="_blank"
                       rel="noopener noreferrer"
+                      onClick={() => void recordPageEvent('checkout_whop_click', 'premium')}
                       className={cls}
                     >
                       <CreditCard className="w-3.5 h-3.5" />
@@ -598,6 +601,7 @@ export const AccessUnlockView: React.FC<AccessUnlockViewProps> = ({
                       href={offer.saspayPaymentUrl}
                       target="_blank"
                       rel="noopener noreferrer"
+                      onClick={() => void recordPageEvent('checkout_saspay_click', 'premium')}
                       className={cls}
                     >
                       <Smartphone className="w-3.5 h-3.5" />

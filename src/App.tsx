@@ -38,6 +38,7 @@ import {
   getIsoWeekKey,
   getTodayDateKey,
   recordAnalyticsMetric,
+  recordPageEvent,
   saveFoodLog,
   saveJournalEntry,
   saveMealPlanWeek,
@@ -350,6 +351,9 @@ function MainApp() {
     setAuthInitialAction(action);
     setSelectedOfferName(offerName);
     setShowAuth(true);
+    if (action === 'signup') {
+      void recordPageEvent('signup_open', 'inscription');
+    }
     const targetPath = action === 'signup' ? '/inscription' : '/connexion';
     if (window.location.pathname !== targetPath) {
       window.history.pushState(null, '', targetPath);
@@ -466,6 +470,26 @@ function MainApp() {
       return;
     }
     document.title = TAB_TITLES[activeTab] || 'SHAPELIFT — Mon Jardin';
+  }, [adminOpen, user, showPublicWhileSignedIn, showAuth, authInitialAction, publicPage, activeTab]);
+
+  // First-party anonymous page & app-module visit tracking (skip admin console)
+  useEffect(() => {
+    if (adminOpen) return;
+    if (typeof window !== 'undefined' && window.location.pathname === '/admin') return;
+
+    if (!user || showPublicWhileSignedIn) {
+      if (!user && showAuth) {
+        void recordPageEvent(
+          'page_view',
+          authInitialAction === 'signup' ? 'inscription' : 'connexion'
+        );
+      } else {
+        void recordPageEvent('page_view', publicPage);
+      }
+      return;
+    }
+
+    void recordPageEvent('app_tab_view', activeTab);
   }, [adminOpen, user, showPublicWhileSignedIn, showAuth, authInitialAction, publicPage, activeTab]);
 
   const loadModuleCollections = useCallback(async (uid: string) => {

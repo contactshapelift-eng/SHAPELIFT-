@@ -257,6 +257,31 @@
       },
       "required": ["id", "kind", "programId", "dateKey", "createdAt"]
     },
+    "PageEvent": {
+      "title": "PageEvent",
+      "description": "First-party anonymous page view and conversion event (zero PII, zero IP).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "event": {
+          "type": "string",
+          "enum": ["page_view", "app_tab_view", "ebook_cta_click", "ebook_app_click", "checkout_whop_click", "checkout_saspay_click", "signup_open", "newsletter_signup"]
+        },
+        "page": {
+          "type": "string",
+          "enum": ["accueil", "ebook", "methode", "programmes", "application", "blog", "communaute", "connexion", "inscription", "jardin", "aujourdhui", "recettes", "suivi", "bibliotheque", "premium", "moi"]
+        },
+        "source": {
+          "type": "string",
+          "enum": ["direct", "facebook", "instagram", "tiktok", "google", "whatsapp", "youtube", "email", "other"]
+        },
+        "device": { "type": "string", "enum": ["mobile", "desktop"] },
+        "sessionHash": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]{8,40}$" },
+        "dateKey": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "event", "page", "source", "device", "sessionHash", "dateKey", "createdAt"]
+    },
     "ProgramBundle": {
       "title": "ProgramBundle",
       "description": "Cached program curriculum and daily inspirations readable only with active entitlement.",
@@ -522,6 +547,10 @@
     "/marketing_config/{configId}": {
       "schema": { "$ref": "#/entities/MarketingConfig" },
       "description": "Public marketing pixel IDs and ebook checkout configuration managed strictly by admins."
+    },
+    "/page_events/{eventId}": {
+      "schema": { "$ref": "#/entities/PageEvent" },
+      "description": "Append-only anonymous first-party page view and conversion events readable strictly by admins."
     }
   }
 }

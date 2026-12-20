@@ -15,6 +15,7 @@ import {
   DEFAULT_EBOOK_CHECKOUT_URL,
   resolveSafeEbookCheckoutUrl,
 } from '../lib/pixels';
+import { recordPageEvent } from '../lib/firestoreService';
 import { CurrencyCode, LegalDocId, MarketingPixelConfig, PublicPageId } from '../types/app';
 
 interface EbookSalesPageProps {
@@ -181,6 +182,7 @@ export const EbookSalesPage: React.FC<EbookSalesPageProps> = ({
       value: priceEur,
       currency: 'EUR',
     });
+    void recordPageEvent('ebook_cta_click', 'ebook');
   };
 
   const handleAppDiscoveryClick = () => {
@@ -189,6 +191,7 @@ export const EbookSalesPage: React.FC<EbookSalesPageProps> = ({
       value: 0,
       currency: 'EUR',
     });
+    void recordPageEvent('ebook_app_click', 'ebook');
     if (isSignedIn && onEnterApp) {
       onEnterApp();
     } else {

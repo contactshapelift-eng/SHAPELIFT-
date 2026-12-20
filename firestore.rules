@@ -280,6 +280,26 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidPageEvent(data, eventId) {
+      return data.keys().hasAll(['id', 'event', 'page', 'source', 'device', 'sessionHash', 'dateKey', 'createdAt'])
+        && data.keys().hasOnly(['id', 'event', 'page', 'source', 'device', 'sessionHash', 'dateKey', 'createdAt'])
+        && data.id == eventId
+        && data.event in [
+          'page_view', 'app_tab_view', 'ebook_cta_click', 'ebook_app_click',
+          'checkout_whop_click', 'checkout_saspay_click', 'signup_open', 'newsletter_signup'
+        ]
+        && data.page in [
+          'accueil', 'ebook', 'methode', 'programmes', 'application', 'blog', 'communaute',
+          'connexion', 'inscription', 'jardin', 'aujourdhui', 'recettes', 'suivi',
+          'bibliotheque', 'premium', 'moi'
+        ]
+        && data.source in ['direct', 'facebook', 'instagram', 'tiktok', 'google', 'whatsapp', 'youtube', 'email', 'other']
+        && data.device in ['mobile', 'desktop']
+        && data.sessionHash is string && data.sessionHash.matches('^[a-zA-Z0-9_\\-]{8,40}$')
+        && isValidDateKey(data.dateKey)
+        && data.createdAt is timestamp;
+    }
+
     function isValidPlanTier(tier) {
       return tier in ['essentiel', 'transformation', 'premium', 'club'];
     }
@@ -681,6 +701,15 @@ service cloud.firestore {
         && isValidAnalyticsMetric(incoming(), metricId)
         && incoming().createdAt == request.time;
       allow update, delete: if isAdmin();
+    }
+
+    // First-Party Non-PII Page & Conversion Events (Append-only public create, admin read/delete)
+    match /page_events/{eventId} {
+      allow get, list, delete: if isAdmin();
+      allow create: if isValidId(eventId)
+        && isValidPageEvent(incoming(), eventId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
     }
 
     // Public Offers Pricing Configuration (Public read, admin write)

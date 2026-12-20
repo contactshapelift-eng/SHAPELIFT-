@@ -53,6 +53,7 @@ import {
 import { AdminContentManager } from './AdminContentManager';
 import { AdminRemindersTab } from './AdminRemindersTab';
 import { AdminPixelsTab } from './AdminPixelsTab';
+import { AdminAnalyticsTab } from './AdminAnalyticsTab';
 import {
   AdminAppointmentsTab,
   AdminModerationTab,
@@ -478,10 +479,20 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           </div>
         )}
 
-        {/* TAB 1: AGGREGATED STATS */}
-        {activeTab === 'stats' && stats && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* TAB 1: TRAFFIC ANALYTICS + AGGREGATED MEMBER STATS */}
+        {activeTab === 'stats' && (
+          <div className="space-y-8">
+            <AdminAnalyticsTab />
+
+            {stats && (
+              <div className="space-y-5 pt-4 border-t border-[#07452C]/10 dark:border-[#E4F0E4]/10">
+                <div>
+                  <h2 className="text-base font-semibold">Activité des membres & programmes</h2>
+                  <p className="text-xs text-[#07452C]/65 dark:text-[#E4F0E4]/65">
+                    Indicateurs agrégés anonymisés sur la progression dans l’accompagnement.
+                  </p>
+                </div>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="rounded-3xl bg-white/90 dark:bg-[#0C291C] border border-[#07452C]/10 dark:border-[#E4F0E4]/12 p-5">
                 <div className="text-xs text-[#07452C]/65 dark:text-[#E4F0E4]/65">Membres actifs</div>
                 <div className="mt-1 text-2xl sm:text-3xl font-semibold tabular-nums">
@@ -592,6 +603,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 )}
               </section>
             </div>
+              </div>
+            )}
           </div>
         )}
 

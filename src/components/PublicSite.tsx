@@ -20,6 +20,7 @@ import {
   Utensils,
   X,
 } from 'lucide-react';
+import { recordPageEvent } from '../lib/firestoreService';
 import {
   BLOG_ARTICLES,
   COMMUNITY_CHARTER,
@@ -288,6 +289,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
       const data = (await res.json()) as { ok?: boolean; message?: string; error?: string };
       if (res.ok && data.ok) {
         onTrackEvent?.('Lead', { contentName: 'Newsletter SHAPELIFT', value: 0, currency: 'EUR' });
+        void recordPageEvent('newsletter_signup', activePage);
         setNewsletterStatus({
           ok: true,
           text: data.message || 'Merci ! Ton adresse a bien été enregistrée pour nos prochains conseils.',

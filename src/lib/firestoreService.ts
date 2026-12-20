@@ -17,6 +17,16 @@ import {
 import { deleteUser, User } from 'firebase/auth';
 import { db, handleFirestoreError, isOfflineError, OperationType } from './firebase';
 import {
+  detectDeviceType,
+  detectTrafficSource,
+  getDateKeyOffset,
+  getOrCreateSessionHash,
+  PageEventRecord,
+  PageEventType,
+  shouldSkipDuplicateEvent,
+  TrackedPageKey,
+} from './analytics';
+import {
   clearAllLocalCaches,
   getCachedCheckins,
   getCachedEntitlements,
@@ -1654,3 +1664,53 @@ export async function updateAppointment(
   }
   await updateDoc(doc(db, 'premium_appointments', id), payload);
 }
+
+// --- First-Party Non-PII Page & Conversion Analytics ---
+
+export async function recordPageEvent(
+  event: PageEventType,
+  page: TrackedPageKey,
+  options?: { dedup?: boolean; ttlMs?: number }
+): Promise<void> {
+  try {
+    const shouldDedup = options?.dedup !== false;
+    if (shouldDedup) {
+      const ttl = event === 'page_view' || event === 'app_tab_view' ? 4000 : 800;
+      if (shouldSkipDuplicateEvent(`${event}:${page}`, options?.ttlMs ?? ttl)) {
+        return;
+      }
+    }
+    const id = `ev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
+    const payload = {
+      id,
+      event,
+      page,
+      source: detectTrafficSource(),
+      device: detectDeviceType(),
+      sessionHash: getOrCreateSessionHash(),
+      dateKey: getDateKeyOffset(0),
+      createdAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, 'page_events', id), payload);
+  } catch {
+    // First-party analytics must never interrupt navigation or checkout
+  }
+}
+
+export async function adminFetchPageEvents(days: number): Promise<PageEventRecord[]> {
+  const safeDays = Math.max(2, Math.min(90, Math.round(days)));
+  const cutoff = getDateKeyOffset(safeDays - 1);
+  try {
+    const q = query(
+      collection(db, 'page_events'),
+      where('dateKey', '>=', cutoff),
+      limit(3000)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as PageEventRecord);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'page_events');
+    return [];
+  }
+}
+
