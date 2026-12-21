@@ -3,16 +3,25 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import { MotionConfig } from 'motion/react';
 import {
   BarChart3,
+  BookHeart,
   BookOpen,
   CalendarCheck2,
+  CalendarDays,
+  CheckSquare,
   Crown,
+  Dumbbell,
+  LayoutDashboard,
   Leaf,
   Library,
+  Map as MapIcon,
   MoreHorizontal,
   RefreshCw,
+  Shield,
+  Sparkles,
   Sprout,
   User as UserIcon,
   Users,
+  UtensilsCrossed,
   X,
 } from 'lucide-react';
 import { auth, isOfflineError, testFirestoreConnection } from './lib/firebase';
@@ -140,13 +149,13 @@ const PUBLIC_PAGE_TITLES: Record<PublicPageId, string> = {
 };
 
 const TAB_TITLES: Record<TabId, string> = {
-  jardin: 'Mon Jardin — SHAPELIFT',
+  jardin: 'Tableau de bord — SHAPELIFT',
   aujourdhui: 'Aujourd’hui — SHAPELIFT',
   recettes: 'Alimentation & Recettes — SHAPELIFT',
-  suivi: 'Suivi & Journal — SHAPELIFT',
+  suivi: 'Progression & Journal — SHAPELIFT',
   communaute: 'Communauté — SHAPELIFT',
   bibliotheque: 'Bibliothèque — SHAPELIFT',
-  premium: 'Espace Premium — SHAPELIFT',
+  premium: 'Accompagnement — SHAPELIFT',
   moi: 'Mon profil & Coach — SHAPELIFT',
 };
 
@@ -241,6 +250,12 @@ function MainApp() {
   const [activeWorkoutCircuit, setActiveWorkoutCircuit] = useState<WorkoutCircuit | null>(null);
 
   const [activeTab, setActiveTab] = useState<TabId>('jardin');
+  const [todayInitialViewMode, setTodayInitialViewMode] = useState<
+    'today' | 'roadmap' | 'activity' | 'habits'
+  >('today');
+  const [trackingInitialSubTab, setTrackingInitialSubTab] = useState<
+    'courbes' | 'journal' | 'bonus'
+  >('courbes');
   const [moiInitialSubTab, setMoiInitialSubTab] = useState<'coach' | 'settings'>('coach');
   const [recipesInitialSubTab, setRecipesInitialSubTab] = useState<'library' | 'planner' | 'journal'>('library');
   const [pendingRecipeId, setPendingRecipeId] = useState<string | null>(null);
@@ -1238,55 +1253,176 @@ function MainApp() {
     );
   }
 
-  const desktopNavItems: { id: TabId; label: string; Icon: React.ElementType }[] = [
-    { id: 'jardin', label: 'Mon Jardin', Icon: Sprout },
-    { id: 'aujourdhui', label: 'Aujourd’hui', Icon: CalendarCheck2 },
-    { id: 'recettes', label: 'Alimentation', Icon: BookOpen },
-    { id: 'suivi', label: 'Suivi', Icon: BarChart3 },
-    { id: 'communaute', label: 'Communauté', Icon: Users },
-    { id: 'bibliotheque', label: 'Bibliothèque', Icon: Library },
-    { id: 'premium', label: 'Premium', Icon: Crown },
-    { id: 'moi', label: 'Moi', Icon: UserIcon },
+  type NavItemKey =
+    | 'dashboard'
+    | 'today'
+    | 'program'
+    | 'food'
+    | 'planner'
+    | 'recipes'
+    | 'activity'
+    | 'habits'
+    | 'journal'
+    | 'progress'
+    | 'community'
+    | 'library'
+    | 'coach'
+    | 'support'
+    | 'profile'
+    | 'admin';
+
+  interface SidebarNavItem {
+    key: NavItemKey;
+    label: string;
+    subtitle?: string;
+    Icon: React.ElementType;
+  }
+
+  const primaryNavGroup: SidebarNavItem[] = [
+    { key: 'dashboard', label: 'Tableau de bord', Icon: LayoutDashboard },
+    { key: 'today', label: 'Aujourd’hui', Icon: CalendarCheck2 },
+    { key: 'program', label: 'Programme', subtitle: 'Parcours progressif sur 12 semaines', Icon: MapIcon },
+    { key: 'food', label: 'Alimentation', subtitle: 'Journal alimentaire & photo repas IA', Icon: UtensilsCrossed },
+    { key: 'planner', label: 'Menus & courses', subtitle: 'Planning hebdo et liste de courses', Icon: CalendarDays },
+    { key: 'recipes', label: 'Recettes', subtitle: 'Idées de repas simples et équilibrés', Icon: BookOpen },
+    { key: 'activity', label: 'Activité', subtitle: 'Séances guidées et historique', Icon: Dumbbell },
+    { key: 'habits', label: 'Habitudes', subtitle: 'Rituels du jour et de la semaine', Icon: CheckSquare },
+    { key: 'journal', label: 'Journal', subtitle: 'Notes personnelles et gratitude', Icon: BookHeart },
+    { key: 'progress', label: 'Progression', subtitle: 'Courbes, énergie et bilans hebdo', Icon: BarChart3 },
   ];
+
+  const supportNavGroup: SidebarNavItem[] = [
+    { key: 'community', label: 'Communauté', subtitle: 'Groupes d’entraide et échanges', Icon: Users },
+    { key: 'library', label: 'Bibliothèque', subtitle: 'Guides pratiques, fiches et bonus', Icon: Library },
+    { key: 'coach', label: 'Coach éducatif', subtitle: 'Réponses personnalisées par IA', Icon: Sparkles },
+    { key: 'support', label: 'Accompagnement', subtitle: 'Suivi individuel et rendez-vous', Icon: Crown },
+    { key: 'profile', label: 'Mon profil', subtitle: 'Préférences, rappels et vie privée', Icon: UserIcon },
+    ...(isAdmin
+      ? [{ key: 'admin' as const, label: 'Administration', subtitle: 'Console SaaS, stats et accès', Icon: Shield }]
+      : []),
+  ];
+
+  const isNavItemActive = (key: NavItemKey): boolean => {
+    switch (key) {
+      case 'dashboard':
+        return activeTab === 'jardin';
+      case 'today':
+        return activeTab === 'aujourdhui' && todayInitialViewMode === 'today';
+      case 'program':
+        return activeTab === 'aujourdhui' && todayInitialViewMode === 'roadmap';
+      case 'activity':
+        return activeTab === 'aujourdhui' && todayInitialViewMode === 'activity';
+      case 'habits':
+        return activeTab === 'aujourdhui' && todayInitialViewMode === 'habits';
+      case 'food':
+        return activeTab === 'recettes' && recipesInitialSubTab === 'journal';
+      case 'planner':
+        return activeTab === 'recettes' && recipesInitialSubTab === 'planner';
+      case 'recipes':
+        return activeTab === 'recettes' && recipesInitialSubTab === 'library';
+      case 'journal':
+        return activeTab === 'suivi' && trackingInitialSubTab === 'journal';
+      case 'progress':
+        return activeTab === 'suivi' && trackingInitialSubTab === 'courbes';
+      case 'community':
+        return activeTab === 'communaute';
+      case 'library':
+        return activeTab === 'bibliotheque';
+      case 'coach':
+        return activeTab === 'moi' && moiInitialSubTab === 'coach';
+      case 'support':
+        return activeTab === 'premium';
+      case 'profile':
+        return activeTab === 'moi' && moiInitialSubTab === 'settings';
+      case 'admin':
+        return adminOpen;
+    }
+  };
+
+  const handleNavItemSelect = (key: NavItemKey) => {
+    triggerHaptic('soft');
+    setMobileMoreOpen(false);
+    switch (key) {
+      case 'dashboard':
+        setActiveTab('jardin');
+        break;
+      case 'today':
+        setTodayInitialViewMode('today');
+        setActiveTab('aujourdhui');
+        break;
+      case 'program':
+        setTodayInitialViewMode('roadmap');
+        setActiveTab('aujourdhui');
+        break;
+      case 'activity':
+        setTodayInitialViewMode('activity');
+        setActiveTab('aujourdhui');
+        break;
+      case 'habits':
+        setTodayInitialViewMode('habits');
+        setActiveTab('aujourdhui');
+        break;
+      case 'food':
+        setRecipesInitialSubTab('journal');
+        setActiveTab('recettes');
+        break;
+      case 'planner':
+        setRecipesInitialSubTab('planner');
+        setActiveTab('recettes');
+        break;
+      case 'recipes':
+        setRecipesInitialSubTab('library');
+        setActiveTab('recettes');
+        break;
+      case 'journal':
+        setTrackingInitialSubTab('journal');
+        setActiveTab('suivi');
+        break;
+      case 'progress':
+        setTrackingInitialSubTab('courbes');
+        setActiveTab('suivi');
+        break;
+      case 'community':
+        setActiveTab('communaute');
+        break;
+      case 'library':
+        setActiveTab('bibliotheque');
+        break;
+      case 'coach':
+        setMoiInitialSubTab('coach');
+        setActiveTab('moi');
+        break;
+      case 'support':
+        setActiveTab('premium');
+        break;
+      case 'profile':
+        setMoiInitialSubTab('settings');
+        setActiveTab('moi');
+        break;
+      case 'admin':
+        openAdminRoute();
+        return;
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const mobilePrimaryItems: { id: TabId; label: string; Icon: React.ElementType }[] = [
-    { id: 'jardin', label: 'Jardin', Icon: Sprout },
+    { id: 'jardin', label: 'Tableau', Icon: LayoutDashboard },
     { id: 'aujourdhui', label: 'Aujourd’hui', Icon: CalendarCheck2 },
-    { id: 'recettes', label: 'Cuisine', Icon: BookOpen },
-    { id: 'suivi', label: 'Suivi', Icon: BarChart3 },
+    { id: 'recettes', label: 'Cuisine', Icon: UtensilsCrossed },
+    { id: 'suivi', label: 'Progrès', Icon: BarChart3 },
   ];
 
-  const mobileMoreItems: { id: TabId; label: string; subtitle: string; Icon: React.ElementType }[] = [
-    {
-      id: 'communaute',
-      label: 'Communauté',
-      subtitle: 'Groupes d’entraide et échanges bienveillants',
-      Icon: Users,
-    },
-    {
-      id: 'bibliotheque',
-      label: 'Bibliothèque',
-      subtitle: 'Guides pratiques, fiches PDF et bonus vidéos',
-      Icon: Library,
-    },
-    {
-      id: 'premium',
-      label: 'Espace Premium',
-      subtitle: 'Bilans individuels et rendez-vous spécialistes',
-      Icon: Crown,
-    },
-    {
-      id: 'moi',
-      label: 'Moi & Coach',
-      subtitle: 'Profil, Coach Shapelift, rappels et vie privée',
-      Icon: UserIcon,
-    },
-  ];
-
-  const isMoreTabActive = MORE_TAB_IDS.includes(activeTab);
+  const isMoreTabActive = MORE_TAB_IDS.includes(activeTab) || adminOpen;
 
   const selectTab = (id: TabId) => {
     triggerHaptic('soft');
+    if (id === 'aujourdhui') {
+      setTodayInitialViewMode('today');
+    }
+    if (id === 'suivi') {
+      setTrackingInitialSubTab('courbes');
+    }
     if (id !== 'moi') {
       setMoiInitialSubTab('coach');
     }
@@ -1330,8 +1466,8 @@ function MainApp() {
       </a>
 
       {/* Desktop Sidebar */}
-      <aside className="no-print hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-[#07452C]/10 dark:border-[#E4F0E4]/10 bg-white/80 dark:bg-[#0C291C]/70 backdrop-blur-md p-5 justify-between overflow-y-auto">
-        <div className="space-y-7">
+      <aside className="no-print hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-[#07452C]/10 dark:border-[#E4F0E4]/10 bg-white/80 dark:bg-[#0C291C]/70 backdrop-blur-md px-4 py-5 justify-between overflow-y-auto">
+        <div className="space-y-5">
           <div className="flex items-center gap-2.5 px-2">
             <span className="h-10 w-10 rounded-full bg-[#5ECE98] text-[#071A12] font-display font-extrabold text-base flex items-center justify-center shrink-0">
               S
@@ -1346,26 +1482,53 @@ function MainApp() {
             </div>
           </div>
 
-          <nav aria-label="Navigation principale" className="space-y-1">
-            {desktopNavItems.map(({ id, label, Icon }) => {
-              const active = activeTab === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  aria-current={active ? 'page' : undefined}
-                  onClick={() => selectTab(id)}
-                  className={`w-full min-h-[44px] rounded-2xl px-4 text-sm font-medium flex items-center gap-3 transition-colors ${
-                    active
-                      ? 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] shadow-sm'
-                      : 'text-[#07452C]/75 dark:text-[#E4F0E4]/75 hover:bg-[#E4F0E4]/55 dark:hover:bg-[#1B6849]/30'
-                  }`}
-                >
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{label}</span>
-                </button>
-              );
-            })}
+          <nav aria-label="Navigation principale" className="space-y-4">
+            <div className="space-y-0.5">
+              {primaryNavGroup.map(({ key, label, Icon }) => {
+                const active = isNavItemActive(key);
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => handleNavItemSelect(key)}
+                    className={`w-full min-h-[38px] rounded-xl px-3 text-[13px] font-medium flex items-center gap-2.5 transition-colors ${
+                      active
+                        ? 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] shadow-sm'
+                        : 'text-[#07452C]/75 dark:text-[#E4F0E4]/75 hover:bg-[#E4F0E4]/55 dark:hover:bg-[#1B6849]/30'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="pt-3 border-t border-[#07452C]/10 dark:border-[#E4F0E4]/10 space-y-0.5">
+              <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#07452C]/50 dark:text-[#E4F0E4]/50">
+                Accompagnement
+              </div>
+              {supportNavGroup.map(({ key, label, Icon }) => {
+                const active = isNavItemActive(key);
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => handleNavItemSelect(key)}
+                    className={`w-full min-h-[38px] rounded-xl px-3 text-[13px] font-medium flex items-center gap-2.5 transition-colors ${
+                      active
+                        ? 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] shadow-sm'
+                        : 'text-[#07452C]/75 dark:text-[#E4F0E4]/75 hover:bg-[#E4F0E4]/55 dark:hover:bg-[#1B6849]/30'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </nav>
         </div>
 
@@ -1450,6 +1613,7 @@ function MainApp() {
               onClaimRestDay={handleClaimRestDay}
               onToggleWeeklyHabit={handleToggleWeeklyHabit}
               onToggleCompletedWeek={handleToggleCompletedWeek}
+              initialViewMode={todayInitialViewMode}
             />
           )}
 
@@ -1492,6 +1656,7 @@ function MainApp() {
               onSaveWeeklyReview={handleSaveWeeklyReview}
               onSaveJournalEntry={handleSaveJournalEntry}
               onDeleteJournalEntry={handleDeleteJournalEntry}
+              initialSubTab={trackingInitialSubTab}
             />
           )}
 
@@ -1631,43 +1796,96 @@ function MainApp() {
               </button>
             </div>
 
-            <div className="space-y-2">
-              {mobileMoreItems.map(({ id, label, subtitle, Icon }) => {
-                const active = activeTab === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-current={active ? 'page' : undefined}
-                    onClick={() => selectTab(id)}
-                    className={`w-full rounded-2xl p-3.5 text-left flex items-center gap-3.5 transition-colors border ${
-                      active
-                        ? 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] border-transparent'
-                        : 'bg-white/85 dark:bg-[#061810]/55 text-[#07452C] dark:text-[#F4F7F2] border-[#07452C]/10 dark:border-[#E4F0E4]/10 hover:bg-[#E4F0E4]/45'
-                    }`}
-                  >
-                    <span
-                      className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 ${
-                        active
-                          ? 'bg-white/20 text-[#FBFCF6]'
-                          : 'bg-[#E4F0E4]/80 dark:bg-[#1B6849]/35 text-[#07452C] dark:text-[#E4F0E4]'
-                      }`}
-                    >
-                      <Icon className="w-5 h-5" />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-sm font-semibold">{label}</span>
-                      <span
-                        className={`block text-xs truncate ${
-                          active ? 'text-[#FBFCF6]/85' : 'text-[#07452C]/65 dark:text-[#E4F0E4]/65'
+            <div className="max-h-[65vh] overflow-y-auto space-y-4 pr-0.5">
+              <div className="space-y-1.5">
+                <div className="px-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#07452C]/50 dark:text-[#E4F0E4]/50">
+                  Parcours & quotidien
+                </div>
+                {primaryNavGroup
+                  .filter((item) => item.key !== 'dashboard' && item.key !== 'today')
+                  .map(({ key, label, subtitle, Icon }) => {
+                    const active = isNavItemActive(key);
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-current={active ? 'page' : undefined}
+                        onClick={() => handleNavItemSelect(key)}
+                        className={`w-full rounded-2xl p-3 text-left flex items-center gap-3 transition-colors border ${
+                          active
+                            ? 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] border-transparent'
+                            : 'bg-white/85 dark:bg-[#061810]/55 text-[#07452C] dark:text-[#F4F7F2] border-[#07452C]/10 dark:border-[#E4F0E4]/10 hover:bg-[#E4F0E4]/45'
                         }`}
                       >
-                        {subtitle}
+                        <span
+                          className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 ${
+                            active
+                              ? 'bg-white/20 text-[#FBFCF6]'
+                              : 'bg-[#E4F0E4]/80 dark:bg-[#1B6849]/35 text-[#07452C] dark:text-[#E4F0E4]'
+                          }`}
+                        >
+                          <Icon className="w-4 h-4" />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block text-sm font-semibold">{label}</span>
+                          {subtitle && (
+                            <span
+                              className={`block text-xs truncate ${
+                                active ? 'text-[#FBFCF6]/85' : 'text-[#07452C]/65 dark:text-[#E4F0E4]/65'
+                              }`}
+                            >
+                              {subtitle}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+              </div>
+
+              <div className="space-y-1.5 pt-2 border-t border-[#07452C]/10 dark:border-[#E4F0E4]/10">
+                <div className="px-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#07452C]/50 dark:text-[#E4F0E4]/50">
+                  Accompagnement & espace
+                </div>
+                {supportNavGroup.map(({ key, label, subtitle, Icon }) => {
+                  const active = isNavItemActive(key);
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-current={active ? 'page' : undefined}
+                      onClick={() => handleNavItemSelect(key)}
+                      className={`w-full rounded-2xl p-3 text-left flex items-center gap-3 transition-colors border ${
+                        active
+                          ? 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6] border-transparent'
+                          : 'bg-white/85 dark:bg-[#061810]/55 text-[#07452C] dark:text-[#F4F7F2] border-[#07452C]/10 dark:border-[#E4F0E4]/10 hover:bg-[#E4F0E4]/45'
+                      }`}
+                    >
+                      <span
+                        className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 ${
+                          active
+                            ? 'bg-white/20 text-[#FBFCF6]'
+                            : 'bg-[#E4F0E4]/80 dark:bg-[#1B6849]/35 text-[#07452C] dark:text-[#E4F0E4]'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" />
                       </span>
-                    </span>
-                  </button>
-                );
-              })}
+                      <span className="min-w-0">
+                        <span className="block text-sm font-semibold">{label}</span>
+                        {subtitle && (
+                          <span
+                            className={`block text-xs truncate ${
+                              active ? 'text-[#FBFCF6]/85' : 'text-[#07452C]/65 dark:text-[#E4F0E4]/65'
+                            }`}
+                          >
+                            {subtitle}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>

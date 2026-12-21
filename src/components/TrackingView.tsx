@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   BarChart3,
@@ -37,6 +37,7 @@ interface TrackingViewProps {
   onSaveWeeklyReview: (review: Omit<WeeklyReview, 'uid' | 'createdAt' | 'updatedAt'>, isExisting: boolean) => Promise<void>;
   onSaveJournalEntry: (entry: Omit<JournalEntry, 'uid' | 'createdAt' | 'updatedAt'>, isExisting: boolean) => Promise<void>;
   onDeleteJournalEntry: (entryId: string) => Promise<void>;
+  initialSubTab?: 'courbes' | 'journal' | 'bonus';
 }
 
 const SimpleBarChart: React.FC<{
@@ -98,8 +99,15 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
   onSaveWeeklyReview,
   onSaveJournalEntry,
   onDeleteJournalEntry,
+  initialSubTab,
 }) => {
-  const [subTab, setSubTab] = useState<'courbes' | 'journal' | 'bonus'>('courbes');
+  const [subTab, setSubTab] = useState<'courbes' | 'journal' | 'bonus'>(initialSubTab || 'courbes');
+
+  useEffect(() => {
+    if (initialSubTab) {
+      setSubTab(initialSubTab);
+    }
+  }, [initialSubTab]);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
   const [showOptionalMetrics, setShowOptionalMetrics] = useState(false);
   const foodSummary = useMemo(() => computeWeeklyFoodSummary(foodLogs), [foodLogs]);

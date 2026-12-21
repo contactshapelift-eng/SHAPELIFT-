@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Check,
@@ -35,6 +35,7 @@ interface TodayViewProps {
   onClaimRestDay: (weekKey: string) => Promise<void>;
   onToggleWeeklyHabit: (habitKey: string) => Promise<void>;
   onToggleCompletedWeek?: (week: number) => Promise<void>;
+  initialViewMode?: 'today' | 'roadmap' | 'activity' | 'habits';
 }
 
 const MOOD_OPTIONS = ['Sereine', 'Énergique', 'Fatiguée', 'À l’écoute', 'Joyeuse'];
@@ -68,8 +69,17 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onClaimRestDay,
   onToggleWeeklyHabit,
   onToggleCompletedWeek,
+  initialViewMode,
 }) => {
-  const [viewMode, setViewMode] = useState<'today' | 'roadmap'>('today');
+  const [viewMode, setViewMode] = useState<'today' | 'roadmap' | 'activity' | 'habits'>(
+    initialViewMode || 'today'
+  );
+
+  useEffect(() => {
+    if (initialViewMode) {
+      setViewMode(initialViewMode);
+    }
+  }, [initialViewMode]);
   const [expandedWeek, setExpandedWeek] = useState<number | null>(1);
   const [breathingOpen, setBreathingOpen] = useState(false);
   const [savingRest, setSavingRest] = useState(false);
@@ -178,7 +188,13 @@ export const TodayView: React.FC<TodayViewProps> = ({
             {programBundle.title} · Jour {dayNumber}
           </p>
           <h1 className="mt-0.5 text-2xl sm:text-3xl font-semibold tracking-tight">
-            Aujourd’hui
+            {viewMode === 'roadmap'
+              ? 'Programme'
+              : viewMode === 'activity'
+                ? 'Activité'
+                : viewMode === 'habits'
+                  ? 'Habitudes'
+                  : 'Aujourd’hui'}
           </h1>
           {(profile.preferredMoment || profile.equipment || profile.cookingTimeMin || profile.mainChallenge) && (
             <p className="mt-1 text-xs text-[#07452C]/65 dark:text-[#D6E8DE]/75">
@@ -212,30 +228,29 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </div>
       </div>
 
-      {/* View Switcher: Mission du jour vs Parcours 12 semaines */}
-      <div className="inline-flex rounded-2xl bg-[#E4F0E4]/80 dark:bg-[#0C291C] p-1 border border-[#07452C]/10 dark:border-[#E4F0E4]/10">
-        <button
-          type="button"
-          onClick={() => setViewMode('today')}
-          className={`min-h-[40px] rounded-xl px-4 text-xs sm:text-sm font-medium transition-colors ${
-            viewMode === 'today'
-              ? 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6]'
-              : 'text-[#07452C]/75 dark:text-[#E4F0E4]/75'
-          }`}
-        >
-          Mission du jour
-        </button>
-        <button
-          type="button"
-          onClick={() => setViewMode('roadmap')}
-          className={`min-h-[40px] rounded-xl px-4 text-xs sm:text-sm font-medium transition-colors ${
-            viewMode === 'roadmap'
-              ? 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6]'
-              : 'text-[#07452C]/75 dark:text-[#E4F0E4]/75'
-          }`}
-        >
-          Parcours 12 semaines ({completedWeeks.length}/12)
-        </button>
+      {/* View Switcher: Aujourd'hui, Programme, Activité, Habitudes */}
+      <div className="flex flex-wrap gap-1 rounded-2xl bg-[#E4F0E4]/80 dark:bg-[#0C291C] p-1 border border-[#07452C]/10 dark:border-[#E4F0E4]/10 w-fit max-w-full">
+        {(
+          [
+            ['today', 'Mission du jour'],
+            ['roadmap', `Programme (${completedWeeks.length}/12)`],
+            ['activity', 'Activité'],
+            ['habits', 'Habitudes'],
+          ] as const
+        ).map(([mode, label]) => (
+          <button
+            key={mode}
+            type="button"
+            onClick={() => setViewMode(mode)}
+            className={`min-h-[40px] rounded-xl px-3.5 sm:px-4 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap ${
+              viewMode === mode
+                ? 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6]'
+                : 'text-[#07452C]/75 dark:text-[#E4F0E4]/75 hover:text-[#07452C] dark:hover:text-[#FBFCF6]'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       {/* Gentle Mode Reminder Banner */}
@@ -245,7 +260,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </div>
       )}
 
-      {viewMode === 'roadmap' ? (
+      {viewMode === 'roadmap' && (
         <div className="space-y-8">
           {THREE_PHASES.map((phase) => (
             <section key={phase.phase} className="space-y-3">
@@ -332,7 +347,9 @@ export const TodayView: React.FC<TodayViewProps> = ({
             </section>
           ))}
         </div>
-      ) : (
+      )}
+
+      {viewMode === 'today' && (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className="lg:col-span-7 space-y-5">
           {/* 3 MONTHS PROGRAM: Weekly Objective + Checkable Weekly Habits + Progression */}
@@ -692,6 +709,276 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </section>
         </div>
       </div>
+      )}
+
+      {viewMode === 'activity' && (
+        <div className="space-y-6">
+          <section className="rounded-3xl bg-white/90 dark:bg-[#0C291C]/90 border border-[#07452C]/10 dark:border-[#E4F0E4]/12 p-6 space-y-4 shadow-sm">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-semibold">Séances guidées & mouvement</h2>
+                <p className="text-xs text-[#07452C]/70 dark:text-[#E4F0E4]/70">
+                  Choisis une séance adaptée à ton énergie du jour, sans matériel obligatoire.
+                </p>
+              </div>
+              <span className="text-xs font-medium text-[#1B6849] dark:text-[#5ECE98] tabular-nums">
+                {workoutLogs.length} séance{workoutLogs.length > 1 ? 's' : ''} réalisée{workoutLogs.length > 1 ? 's' : ''}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {WORKOUT_CIRCUITS.filter((c) => !profile.gentleMode || c.gentleFriendly).map((circuit) => (
+                <button
+                  key={circuit.id}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('soft');
+                    onStartWorkout(circuit);
+                  }}
+                  className="text-left rounded-2xl bg-[#FBFCF6] dark:bg-[#061810] border border-[#07452C]/12 dark:border-[#E4F0E4]/12 p-4 hover:border-[#1B6849] dark:hover:border-[#E8774E] transition-colors flex flex-col justify-between gap-3 min-h-[112px]"
+                >
+                  <div>
+                    <div className="text-xs font-medium text-[#1B6849] dark:text-[#E8774E]">
+                      {circuit.category === 'circuit'
+                        ? 'Circuit guidé'
+                        : circuit.category === 'base'
+                          ? 'Exercices de base'
+                          : 'Marche guidée'}{' '}
+                      · {circuit.durationMin} min
+                    </div>
+                    <div className="mt-1 text-sm font-semibold">{circuit.title}</div>
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-[#07452C]/70 dark:text-[#E4F0E4]/70">
+                    <span>{circuit.exercises.length} étapes</span>
+                    <span className="inline-flex items-center gap-1 font-semibold text-[#07452C] dark:text-[#E8774E]">
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      Lancer
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="rounded-3xl bg-white/90 dark:bg-[#0C291C]/90 border border-[#07452C]/10 dark:border-[#E4F0E4]/12 p-6 space-y-4 shadow-sm">
+            <h2 className="text-base font-semibold">Dernières séances enregistrées</h2>
+            {workoutLogs.length === 0 ? (
+              <p className="text-xs text-[#07452C]/65 dark:text-[#E4F0E4]/65">
+                Lance ta première séance guidée ci-dessus pour suivre ton historique ici.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {workoutLogs.slice(0, 10).map((log) => (
+                  <div
+                    key={log.id}
+                    className="rounded-2xl bg-[#FBFCF6] dark:bg-[#061810] border border-[#07452C]/10 dark:border-[#E4F0E4]/10 px-4 py-3 flex items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold truncate">{log.circuitTitle}</div>
+                      <div className="text-[#07452C]/65 dark:text-[#E4F0E4]/65 tabular-nums">
+                        {log.dateKey} {log.gentleVariant ? '· Variante douce' : ''}
+                      </div>
+                    </div>
+                    <span className="font-semibold tabular-nums text-[#1B6849] dark:text-[#5ECE98] shrink-0">
+                      {log.durationMin} min
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {viewMode === 'habits' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="lg:col-span-6 space-y-5">
+            <section className="rounded-3xl bg-white/90 dark:bg-[#0C291C]/90 border border-[#07452C]/10 dark:border-[#E4F0E4]/12 p-6 space-y-4 shadow-sm">
+              <h2 className="text-lg font-semibold">Habitudes quotidiennes</h2>
+              <div className="space-y-2.5">
+                {(
+                  [
+                    ['mealsDone', 'Repas planifiés', 'Nourrit ton arbre fruitier', Utensils],
+                    ['movementDone', 'Mouvement', 'Fait éclore ta fleur', Flame],
+                    ['waterDone', 'Hydratation selon la soif', 'Anime ton petit ruisseau', Droplets],
+                    ['sleepDone', 'Récupération et sommeil', 'Allume ta lanterne lunaire', Moon],
+                  ] as const
+                ).map(([field, title, subtitle, Icon]) => {
+                  const checked = todayCheckin[field];
+                  return (
+                    <motion.button
+                      key={field}
+                      type="button"
+                      whileTap={{ scale: 0.985 }}
+                      onClick={() => toggleHabit(field)}
+                      className={`w-full text-left rounded-2xl p-3.5 border flex items-center justify-between gap-3 min-h-[62px] transition-colors ${
+                        checked
+                          ? 'bg-[#E4F0E4]/80 dark:bg-[#1B6849]/35 border-[#1B6849]/35 dark:border-[#E4F0E4]/20'
+                          : 'bg-[#FBFCF6]/70 dark:bg-[#061810]/60 border-[#07452C]/10 dark:border-[#E4F0E4]/10 hover:bg-[#E4F0E4]/35'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span
+                          className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                            checked
+                              ? 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6]'
+                              : 'bg-[#E4F0E4]/70 dark:bg-[#0C291C] text-[#07452C] dark:text-[#E4F0E4]'
+                          }`}
+                        >
+                          <Icon className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium truncate">{title}</div>
+                          <div className="text-xs text-[#07452C]/65 dark:text-[#E4F0E4]/65 truncate">
+                            {subtitle}
+                          </div>
+                        </div>
+                      </div>
+                      <span
+                        className={`h-7 w-7 rounded-full flex items-center justify-center border shrink-0 ${
+                          checked
+                            ? 'bg-[#07452C] dark:bg-[#E8774E] border-transparent text-[#FBFCF6]'
+                            : 'border-[#07452C]/25 dark:border-[#E4F0E4]/25'
+                        }`}
+                      >
+                        {checked && <Check className="w-4 h-4" />}
+                      </span>
+                    </motion.button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="rounded-3xl bg-white/80 dark:bg-[#0C291C]/80 border border-[#07452C]/10 dark:border-[#E4F0E4]/10 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <span className="h-10 w-10 rounded-2xl bg-[#E4F0E4] dark:bg-[#1B6849]/35 flex items-center justify-center text-[#07452C] dark:text-[#E4F0E4] shrink-0">
+                  <Coffee className="w-5 h-5" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-semibold">Jour de repos offert cette semaine</h3>
+                  <p className="text-xs text-[#07452C]/75 dark:text-[#E4F0E4]/75 mt-0.5">
+                    {todayCheckin.restingDay
+                      ? 'Repos activé aujourd’hui.'
+                      : restAlreadyUsedThisWeek
+                        ? 'Déjà utilisé cette semaine.'
+                        : 'Prends une pause sans briser ta série.'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={savingRest || todayCheckin.restingDay || restAlreadyUsedThisWeek}
+                onClick={handleRestDay}
+                className="min-h-[44px] rounded-2xl border border-[#07452C]/20 dark:border-[#E4F0E4]/20 px-4 py-2 text-xs font-medium whitespace-nowrap shrink-0 hover:bg-[#E4F0E4]/60 dark:hover:bg-[#1B6849]/30 disabled:opacity-50"
+              >
+                {todayCheckin.restingDay
+                  ? 'Repos activé'
+                  : restAlreadyUsedThisWeek
+                    ? 'Déjà utilisé'
+                    : 'Activer le repos'}
+              </button>
+            </section>
+          </div>
+
+          <div className="lg:col-span-6 space-y-5">
+            {weekGoal && (
+              <section className="rounded-3xl bg-white/90 dark:bg-[#0C291C]/90 border border-[#07452C]/10 dark:border-[#E4F0E4]/12 p-6 space-y-4 shadow-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-lg font-semibold">Habitudes de la semaine</h2>
+                    <p className="text-xs text-[#07452C]/65 dark:text-[#E4F0E4]/65">
+                      {weekGoal.title}
+                    </p>
+                  </div>
+                  <span className="text-xs font-semibold tabular-nums text-[#1B6849] dark:text-[#5ECE98]">
+                    {weekProgressPct}%
+                  </span>
+                </div>
+                <div className="h-2.5 w-full rounded-full bg-[#E4F0E4] dark:bg-[#061810] overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-[#1B6849] dark:bg-[#E8774E] transition-all"
+                    style={{ width: `${weekProgressPct}%` }}
+                  />
+                </div>
+                <div className="space-y-2">
+                  {weekGoal.focusPillars.map((habitText, idx) => {
+                    const key = `${currentWeekKey}:${idx}`;
+                    const checked = weeklyHabitsDone.includes(key);
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(checked ? 'soft' : 'success');
+                          void onToggleWeeklyHabit(key);
+                        }}
+                        className={`w-full text-left rounded-2xl px-4 py-3 border flex items-center justify-between gap-3 min-h-[48px] transition-colors ${
+                          checked
+                            ? 'bg-[#E4F0E4]/75 dark:bg-[#1B6849]/35 border-[#1B6849]/35'
+                            : 'bg-[#FBFCF6] dark:bg-[#061810] border-[#07452C]/10 dark:border-[#E4F0E4]/10'
+                        }`}
+                      >
+                        <span className={`text-xs sm:text-sm ${checked ? 'font-medium' : ''}`}>
+                          {habitText}
+                        </span>
+                        <span
+                          className={`h-6 w-6 rounded-full flex items-center justify-center border shrink-0 ${
+                            checked
+                              ? 'bg-[#07452C] dark:bg-[#E8774E] border-transparent text-[#FBFCF6]'
+                              : 'border-[#07452C]/25 dark:border-[#E4F0E4]/25'
+                          }`}
+                        >
+                          {checked && <Check className="w-3.5 h-3.5" />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            <section className="rounded-3xl bg-white/90 dark:bg-[#0C291C]/90 border border-[#07452C]/10 dark:border-[#E4F0E4]/12 p-6 space-y-4 shadow-sm">
+              <div className="flex items-center justify-between text-xs font-medium">
+                <span>Énergie du jour</span>
+                <span className="tabular-nums text-[#1B6849] dark:text-[#E8774E]">
+                  {todayCheckin.energyLevel}/5
+                </span>
+              </div>
+              <div className="grid grid-cols-5 gap-2">
+                {[1, 2, 3, 4, 5].map((lvl) => (
+                  <button
+                    key={lvl}
+                    type="button"
+                    onClick={() => handleEnergyChange(lvl)}
+                    className={`min-h-[42px] rounded-xl text-sm font-medium tabular-nums transition-colors ${
+                      todayCheckin.energyLevel === lvl
+                        ? 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6]'
+                        : 'bg-[#E4F0E4]/60 dark:bg-[#061810] text-[#07452C]/80 dark:text-[#E4F0E4]/80'
+                    }`}
+                  >
+                    {lvl}
+                  </button>
+                ))}
+              </div>
+              <div className="pt-2 flex flex-wrap gap-2">
+                {MOOD_OPTIONS.map((mood) => (
+                  <button
+                    key={mood}
+                    type="button"
+                    onClick={() => handleMoodChange(mood)}
+                    className={`min-h-[38px] rounded-xl px-3 py-1.5 text-xs font-medium transition-colors ${
+                      todayCheckin.mood === mood
+                        ? 'bg-[#07452C] dark:bg-[#E8774E] text-[#FBFCF6]'
+                        : 'bg-[#E4F0E4]/55 dark:bg-[#061810] text-[#07452C]/80 dark:text-[#E4F0E4]/80'
+                    }`}
+                  >
+                    {mood}
+                  </button>
+                ))}
+              </div>
+            </section>
+          </div>
+        </div>
       )}
 
       <BreathingModal open={breathingOpen} onClose={() => setBreathingOpen(false)} />
