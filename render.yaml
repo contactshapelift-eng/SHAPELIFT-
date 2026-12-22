@@ -21,6 +21,26 @@ services:
         sync: false
       - key: RESEND_API_KEY
         sync: false
+      - key: REMINDER_FROM_EMAIL
+        sync: false
+      - key: CRON_SECRET
+        sync: false
+      - key: WHOP_API_KEY
+        sync: false
+      - key: WHOP_COMPANY_ID
+        sync: false
+      - key: WHOP_WEBHOOK_SECRET
+        sync: false
+      - key: WHOP_SANDBOX
+        value: "false"
+      - key: SASPAY_API_KEY
+        sync: false
+      - key: SASPAY_WEBHOOK_SECRET
+        sync: false
+      - key: SASPAY_SANDBOX
+        value: "false"
+      - key: SASPAY_CURRENCY
+        value: "XOF"
       - key: FIREBASE_WEB_API_KEY
         sync: false
       - key: VITE_FIREBASE_API_KEY

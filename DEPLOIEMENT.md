@@ -78,7 +78,11 @@ Pour l’initialiser :
      - `WHOP_WEBHOOK_SECRET` (`ws_...`, copié lors de la création du webhook)
      - *(Optionnel)* `WHOP_SANDBOX="true"` pour tester sur `sandbox.whop.com`
      - *(Optionnel)* `WHOP_PLAN_ESSENTIEL`, `WHOP_PLAN_TRANSFORMATION`, `WHOP_PLAN_PREMIUM`, `WHOP_PLAN_CLUB`
-  4. Dans Whop → *Webhooks*, ajoute l’URL `https://ton-domaine/api/webhooks/whop` (événements : `payment.succeeded`, `membership.activated`, `membership.went_valid`, `membership.went_invalid`). Les paiements signés apparaissent dans `/admin → Offres & Whop` avec un bouton pour accorder l’accès en un clic.
+  4. Dans Whop → *Webhooks*, ajoute l’URL `https://ton-domaine/api/webhooks/whop` (événements : `payment.succeeded`, `membership.activated`, `membership.went_valid`, `membership.went_invalid`). Les paiements signés apparaissent dans `/admin → Offres & Paiements` avec un bouton pour accorder l’accès en un clic.
+- **Paiements Afrique / FCFA via SasPay (intégré)** :
+  1. Récupère ta clé API serveur (`SASPAY_API_KEY`) et le secret webhook (`SASPAY_WEBHOOK_SECRET`) sur ton compte [saspay.me](https://saspay.me).
+  2. Ajoute `SASPAY_API_KEY`, `SASPAY_WEBHOOK_SECRET`, `SASPAY_CURRENCY="XOF"` et `SASPAY_SANDBOX="false"` dans les variables Vercel ou Render.
+  3. Renseigne tes liens de paiement SasPay (optionnel) dans `/admin → Offres & Paiements`, et configure le webhook SasPay sur `https://ton-domaine/api/webhooks/saspay`.
 - **Autres plateformes externes (Stripe, FedaPay, CinetPay, Paystack, Maketou, Chariow, Systeme.io)** :
   1. Active les clientes depuis `/admin → Accès & Codes` (code d’accès unique ou ajout par e-mail avec choix du palier : Essentiel, Transformation, Premium, Club).
   2. Pour automatiser via webhook générique (`POST /api/webhooks/payment`), passe `PAYMENT_WEBHOOK_ENABLED="true"`, définis `PAYMENT_WEBHOOK_SECRET`, et signe le corps JSON brut en HMAC-SHA256 dans l’en-tête `x-shapelift-signature` (avec `x-idempotency-key` pour éviter les doublons).

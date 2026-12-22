@@ -19,7 +19,7 @@
       "destination": "/api/index.ts"
     },
     {
-      "source": "/((?!api/|assets/|sw\\.js|workbox-.*\\.js|manifest\\.webmanifest|robots\\.txt|sitemap\\.xml|icon\\.svg|apple-touch-icon\\.png|pwa-.*\\.png|favicon\\.ico).*)",
+      "source": "/((?!api/|assets/|src/assets/|sw\\.js|workbox-.*\\.js|manifest\\.webmanifest|robots\\.txt|sitemap\\.xml|icon\\.svg|apple-touch-icon\\.png|pwa-.*\\.png|favicon\\.ico).*)",
       "destination": "/index.html"
     }
   ],
